@@ -1,0 +1,55 @@
+<!-- Modal Detail Dokter -->
+<div class="modal fade" id="doctorDetailModal" tabindex="-1" aria-labelledby="doctorDetailModalLabel" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered modal-lg">
+        <div class="modal-content border-0 shadow-lg rounded-4 overflow-hidden">
+            <div class="modal-header border-0 pb-0 pt-4 px-4">
+                <span class="section-label mb-0" id="doctorDetailModalLabel">PROFIL TIM MEDIS</span>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Tutup"></button>
+            </div>
+
+            <div class="modal-body p-4">
+                <div class="row g-4 align-items-center">
+                    <div class="col-md-5">
+                        <div class="rounded-4 overflow-hidden bg-light" style="height: 290px;">
+                            <img id="modalDoctorFoto"
+                                 src=""
+                                 alt="Foto Dokter"
+                                 class="w-100 h-100"
+                                 style="object-fit: cover; object-position: center 20%;">
+                        </div>
+                    </div>
+
+                    <div class="col-md-7">
+                        <span class="badge rounded-pill bg-primary-subtle text-primary px-3 py-2 mb-2" id="modalDoctorSpesialisasi">
+                            Spesialisasi
+                        </span>
+                        <h3 class="fw-bold mb-2" id="modalDoctorNama">Nama Dokter</h3>
+                        <p class="text-muted mb-3" id="modalDoctorDeskripsi">
+                            Deskripsi dokter.
+                        </p>
+
+                        <div class="p-3 rounded-3 bg-light border">
+                            <div class="d-flex align-items-center gap-2 fw-semibold mb-2">
+                                <i class="bi bi-calendar2-week text-primary"></i>
+                                <span>Jadwal Praktik Tersedia</span>
+                            </div>
+                            <ul class="list-unstyled mb-0 small" id="modalDoctorJadwalList">
+                                <li class="text-muted">Jadwal belum tersedia</li>
+                            </ul>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="modal-footer border-0 pt-0 pb-4 px-4">
+                <button type="button" class="btn btn-outline-custom" data-bs-dismiss="modal">
+                    Tutup
+                </button>
+                <a href="<?= ($baseUrl !== '' ? $baseUrl : '') ?>/auth/login.php" class="btn btn-primary-custom">
+                    Buat Janji Temu
+                    <i class="bi bi-arrow-right"></i>
+                </a>
+            </div>
+        </div>
+    </div>
+</div>

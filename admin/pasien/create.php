@@ -1,0 +1,302 @@
+<?php
+require_once __DIR__ . '/../../config/app.php';
+require_once __DIR__ . '/../../config/auth.php';
+
+$conn = $GLOBALS['conn'];
+$baseUrl = defined('BASE_URL') ? rtrim((string) BASE_URL, '/') : '';
+wajibRole('admin');
+
+if (session_status() === PHP_SESSION_NONE) {
+    session_start();
+}
+
+$activeMenu = 'pasien';
+
+$error = '';
+
+if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+    $nama = trim($_POST['nama'] ?? '');
+    $email = trim($_POST['email'] ?? '');
+    $nik = trim($_POST['nik'] ?? '');
+    $no_hp = trim($_POST['no_hp'] ?? '');
+    $jenis_kelamin = $_POST['jenis_kelamin'] ?? '';
+    $tanggal_lahir = $_POST['tanggal_lahir'] ?? '';
+    $alamat = trim($_POST['alamat'] ?? '');
+    $password = $_POST['password'] ?? '';
+
+    if (
+        $nama === '' || $email === '' || $nik === '' ||
+        $no_hp === '' || $jenis_kelamin === '' ||
+        $tanggal_lahir === '' || $alamat === '' || $password === ''
+    ) {
+        $error = 'Semua kolom wajib diisi.';
+    } elseif (!filter_var($email, FILTER_VALIDATE_EMAIL)) {
+        $error = 'Format email tidak valid.';
+    } elseif (!preg_match('/^[0-9]{16}$/', $nik)) {
+        $error = 'NIK harus terdiri dari 16 digit angka.';
+    } elseif (!preg_match('/^[0-9+\-\s]{8,20}$/', $no_hp)) {
+        $error = 'Nomor HP tidak valid.';
+    } elseif (!in_array($jenis_kelamin, ['Laki-laki', 'Perempuan'], true)) {
+        $error = 'Jenis kelamin tidak valid.';
+    } elseif (strlen($password) < 8) {
+        $error = 'Password minimal 8 karakter.';
+    } else {
+        $tanggal = DateTime::createFromFormat('Y-m-d', $tanggal_lahir);
+        $tanggalValid = $tanggal && $tanggal->format('Y-m-d') === $tanggal_lahir;
+
+        if (!$tanggalValid || $tanggal_lahir > date('Y-m-d')) {
+            $error = 'Tanggal lahir tidak valid.';
+        }
+    }
+
+    if ($error === '') {
+        $cek = mysqli_prepare($conn, "SELECT id FROM users WHERE email = ?");
+        mysqli_stmt_bind_param($cek, "s", $email);
+        mysqli_stmt_execute($cek);
+        if (mysqli_stmt_get_result($cek)->num_rows > 0) {
+            $error = 'Email sudah terdaftar.';
+        }
+        mysqli_stmt_close($cek);
+    }
+
+    if ($error === '') {
+        $cekNik = mysqli_prepare($conn, "SELECT id FROM pasien WHERE nik = ?");
+        mysqli_stmt_bind_param($cekNik, "s", $nik);
+        mysqli_stmt_execute($cekNik);
+        if (mysqli_stmt_get_result($cekNik)->num_rows > 0) {
+            $error = 'NIK sudah terdaftar.';
+        }
+        mysqli_stmt_close($cekNik);
+    }
+
+    if ($error === '') {
+        mysqli_begin_transaction($conn);
+
+        try {
+            $hashPassword = password_hash($password, PASSWORD_DEFAULT);
+            $role = 'pasien';
+
+            $stmtUser = mysqli_prepare(
+                $conn,
+                "INSERT INTO users (nama, email, password, role) VALUES (?, ?, ?, ?)"
+            );
+            mysqli_stmt_bind_param($stmtUser, "ssss", $nama, $email, $hashPassword, $role);
+
+            if (!mysqli_stmt_execute($stmtUser)) {
+                throw new Exception('Gagal menyimpan akun pasien.');
+            }
+
+            $userId = mysqli_insert_id($conn);
+            mysqli_stmt_close($stmtUser);
+
+            $stmtPasien = mysqli_prepare(
+                $conn,
+                "INSERT INTO pasien (user_id, nik, no_hp, jenis_kelamin, tanggal_lahir, alamat)
+                 VALUES (?, ?, ?, ?, ?, ?)"
+            );
+            mysqli_stmt_bind_param(
+                $stmtPasien,
+                "isssss",
+                $userId,
+                $nik,
+                $no_hp,
+                $jenis_kelamin,
+                $tanggal_lahir,
+                $alamat
+            );
+
+            if (!mysqli_stmt_execute($stmtPasien)) {
+                throw new Exception('Gagal menyimpan data pasien.');
+            }
+
+            mysqli_stmt_close($stmtPasien);
+            mysqli_commit($conn);
+
+            $_SESSION['swal'] = [
+                'title' => 'Berhasil!',
+                'text'  => 'Data pasien berhasil ditambahkan.',
+                'icon'  => 'success',
+            ];
+            header("Location: index.php");
+            exit;
+        } catch (Throwable $e) {
+            mysqli_rollback($conn);
+            $error = 'Data pasien gagal disimpan. Periksa kembali informasi yang dimasukkan.';
+        }
+    }
+
+    if ($error !== '') {
+        $_SESSION['swal'] = [
+            'title'       => 'Gagal Menyimpan',
+            'text'        => $error,
+            'icon'        => 'error',
+            'confirmText' => 'Coba Lagi',
+        ];
+    }
+}
+?>
+
+<?php require_once __DIR__ . '/../../layouts/header.php'; ?>
+<?php require_once __DIR__ . '/../../layouts/sidebar.php'; ?>
+
+<div class="sidebar-overlay" id="overlay"></div>
+
+<main class="main-content">
+
+    <?php require_once __DIR__ . '/../../layouts/navbar.php'; ?>
+
+    <section class="page-content">
+
+        <div class="page-heading fade-up">
+            <div>
+                <a href="index.php" class="btn-outline-custom d-inline-flex mb-2">
+                    <i class="bi bi-arrow-left"></i>
+                    Kembali
+                </a>
+
+                <span class="heading-label d-block">MANAJEMEN PASIEN</span>
+                <h2>Tambah Pasien Baru</h2>
+                <p>Lengkapi informasi akun dan data pribadi pasien.</p>
+            </div>
+        </div>
+
+        <div class="form-card fade-up">
+            <form method="POST">
+
+                <div class="form-section">
+                    <div class="form-section-title">
+                        <i class="bi bi-person-lock"></i>
+                        <h6>Informasi Akun</h6>
+                    </div>
+
+                    <div class="row g-3">
+                        <div class="col-md-6">
+                            <label class="form-label">Nama Lengkap</label>
+                            <input type="text" name="nama" class="form-control"
+                                value="<?= htmlspecialchars($_POST['nama'] ?? ''); ?>"
+                                placeholder="Masukkan nama lengkap" required>
+                        </div>
+
+                        <div class="col-md-6">
+                            <label class="form-label">Email</label>
+                            <input type="email" name="email" class="form-control"
+                                value="<?= htmlspecialchars($_POST['email'] ?? ''); ?>"
+                                placeholder="contoh@email.com" required>
+                        </div>
+
+                        <div class="col-md-6">
+                            <label for="admin_pasien_password" class="form-label">Password Akun</label>
+                            <div class="password-input-wrap">
+                                <input
+                                    type="password"
+                                    name="password"
+                                    id="admin_pasien_password"
+                                    class="form-control"
+                                    minlength="8"
+                                    placeholder="Minimal 8 karakter"
+                                    required
+                                >
+                                <button
+                                    type="button"
+                                    class="password-toggle-btn"
+                                    data-toggle-password="#admin_pasien_password"
+                                    aria-label="Tampilkan kata sandi"
+                                >
+                                    <i class="bi bi-eye"></i>
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="form-section">
+                    <div class="form-section-title">
+                        <i class="bi bi-person-vcard"></i>
+                        <h6>Informasi Pribadi Pasien</h6>
+                    </div>
+
+                    <div class="row g-3">
+                        <div class="col-md-6">
+                            <label class="form-label">NIK</label>
+                            <input type="text" name="nik" class="form-control"
+                                inputmode="numeric" maxlength="16"
+                                value="<?= htmlspecialchars($_POST['nik'] ?? ''); ?>"
+                                placeholder="16 digit NIK" required>
+                        </div>
+
+                        <div class="col-md-6">
+                            <label class="form-label">Nomor HP</label>
+                            <input type="tel" name="no_hp" class="form-control"
+                                value="<?= htmlspecialchars($_POST['no_hp'] ?? ''); ?>"
+                                placeholder="Contoh: 081234567890" required>
+                        </div>
+
+                        <div class="col-md-6">
+                            <label class="form-label d-block">Jenis Kelamin</label>
+                            <?php $jkDipilih = $_POST['jenis_kelamin'] ?? ''; ?>
+                            <div class="jk-radio-group">
+                                <label class="jk-radio-option" for="tambah_jk_laki">
+                                    <input
+                                        type="radio"
+                                        name="jenis_kelamin"
+                                        id="tambah_jk_laki"
+                                        value="Laki-laki"
+                                        <?= ($jkDipilih === 'Laki-laki') ? 'checked' : ''; ?>
+                                        required
+                                    >
+                                    <span class="jk-radio-card">
+                                        <i class="bi bi-gender-male"></i>
+                                        <span>Laki-laki</span>
+                                    </span>
+                                </label>
+
+                                <label class="jk-radio-option" for="tambah_jk_perempuan">
+                                    <input
+                                        type="radio"
+                                        name="jenis_kelamin"
+                                        id="tambah_jk_perempuan"
+                                        value="Perempuan"
+                                        <?= ($jkDipilih === 'Perempuan') ? 'checked' : ''; ?>
+                                        required
+                                    >
+                                    <span class="jk-radio-card">
+                                        <i class="bi bi-gender-female"></i>
+                                        <span>Perempuan</span>
+                                    </span>
+                                </label>
+                            </div>
+                        </div>
+
+                        <div class="col-md-6">
+                            <label class="form-label">Tanggal Lahir</label>
+                            <input type="date" name="tanggal_lahir" class="form-control"
+                                max="<?= date('Y-m-d'); ?>"
+                                value="<?= htmlspecialchars($_POST['tanggal_lahir'] ?? ''); ?>"
+                                required>
+                        </div>
+
+                        <div class="col-12">
+                            <label class="form-label">Alamat Lengkap</label>
+                            <textarea name="alamat" class="form-control" rows="3"
+                                placeholder="Masukkan alamat lengkap pasien" required><?= htmlspecialchars($_POST['alamat'] ?? ''); ?></textarea>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="form-actions">
+                    <a href="index.php" class="btn-outline-custom">Batal</a>
+
+                    <button type="submit" class="btn-primary-custom">
+                        <i class="bi bi-save"></i> Simpan Pasien
+                    </button>
+                </div>
+
+            </form>
+        </div>
+
+    </section>
+
+</main>
+
+<script src="<?= htmlspecialchars($baseUrl); ?>/assets/js/show-password.js"></script>
+<?php require_once __DIR__ . '/../../layouts/footer.php'; ?>

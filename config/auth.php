@@ -1,0 +1,73 @@
+<?php
+
+require_once __DIR__ . '/app.php';
+require_once __DIR__ . '/database.php';
+
+if (session_status() === PHP_SESSION_NONE) {
+    session_start();
+}
+
+function daftarRole()
+{
+    return [
+        'admin',
+        'dokter',
+        'apoteker',
+        'pasien'
+    ];
+}
+
+function halamanDashboard($role)
+{
+    $halaman = [
+        'admin'    => '/admin/dashboard.php',
+        'dokter'   => '/dokter/dashboard.php',
+        'apoteker' => '/apoteker/dashboard.php',
+        'pasien'   => '/pasien/dashboard.php'
+    ];
+
+    return $halaman[$role] ?? '/auth/login.php';
+}
+
+function redirectDashboard($role)
+{
+    if (!in_array($role, daftarRole(), true)) {
+        header('Location: ' . BASE_URL . '/auth/login.php');
+        exit;
+    }
+
+    header('Location: ' . BASE_URL . halamanDashboard($role));
+    exit;
+}
+
+function wajibLogin()
+{
+    if (!isset($_SESSION['user_id'])) {
+        header('Location: ' . BASE_URL . '/auth/login.php');
+        exit;
+    }
+
+    if (!isset($_SESSION['role'])) {
+        $_SESSION = [];
+        session_destroy();
+
+        header('Location: ' . BASE_URL . '/auth/login.php');
+        exit;
+    }
+}
+
+function wajibRole($role)
+{
+    wajibLogin();
+
+    if ($_SESSION['role'] !== $role) {
+        redirectDashboard($_SESSION['role']);
+    }
+}
+
+function sudahLogin()
+{
+    return isset($_SESSION['user_id'])
+        && isset($_SESSION['role'])
+        && in_array($_SESSION['role'], daftarRole(), true);
+}
