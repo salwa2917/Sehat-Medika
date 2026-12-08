@@ -68,7 +68,10 @@ $totalApoteker = hitungData(
 $totalJanji = hitungData(
     $conn,
     "SELECT COUNT(*) AS total
-     FROM janji_temu"
+     FROM janji_temu jt
+     INNER JOIN pasien p ON jt.pasien_id = p.id
+     INNER JOIN users u ON p.user_id = u.id
+     INNER JOIN dokter d ON jt.dokter_id = d.id"
 );
 
 // ========================================
@@ -90,9 +93,12 @@ $statusJanji = [
 
 $queryStatus = mysqli_query(
     $conn,
-    "SELECT status, COUNT(*) AS total
-     FROM janji_temu
-     GROUP BY status"
+    "SELECT jt.status, COUNT(*) AS total
+     FROM janji_temu jt
+     INNER JOIN pasien p ON jt.pasien_id = p.id
+     INNER JOIN users u ON p.user_id = u.id
+     INNER JOIN dokter d ON jt.dokter_id = d.id
+     GROUP BY jt.status"
 );
 
 if ($queryStatus) {
@@ -108,8 +114,10 @@ $totalDisetujui = $statusJanji['disetujui'];
 $totalSelesai = $statusJanji['selesai'];
 
 // ========================================
-// JANJI TEMU TERBARU
+// JANJI TEMU TERBARU & DAFTAR LENGKAP
 // ========================================
+
+$tampilkanSemuaJanji = isset($_GET['semua']) && $_GET['semua'] === '1';
 
 $queryJanji = "
     SELECT
@@ -120,14 +128,22 @@ $queryJanji = "
         u.nama AS nama_pasien,
         d.nama_dokter
     FROM janji_temu jt
-    JOIN pasien p ON jt.pasien_id = p.id
-    JOIN users u ON p.user_id = u.id
-    JOIN dokter d ON jt.dokter_id = d.id
+    INNER JOIN pasien p ON jt.pasien_id = p.id
+    INNER JOIN users u ON p.user_id = u.id
+    INNER JOIN dokter d ON jt.dokter_id = d.id
     ORDER BY jt.created_at DESC
-    LIMIT 6
 ";
 
 $resultJanji = mysqli_query($conn, $queryJanji);
+$daftarJanjiTerbaru = [];
+
+if ($resultJanji) {
+    while ($rowJanji = mysqli_fetch_assoc($resultJanji)) {
+        $daftarJanjiTerbaru[] = $rowJanji;
+    }
+}
+
+$jumlahJanjiTampil = count($daftarJanjiTerbaru);
 
 // ========================================
 // GRAFIK JANJI TEMU PER BULAN
@@ -146,11 +162,14 @@ $tahun = (int) date('Y');
 $stmtGrafik = mysqli_prepare(
     $conn,
     "SELECT
-        MONTH(tanggal_kunjungan) AS bulan,
+        MONTH(jt.tanggal_kunjungan) AS bulan,
         COUNT(*) AS total
-     FROM janji_temu
-     WHERE YEAR(tanggal_kunjungan) = ?
-     GROUP BY MONTH(tanggal_kunjungan)"
+     FROM janji_temu jt
+     INNER JOIN pasien p ON jt.pasien_id = p.id
+     INNER JOIN users u ON p.user_id = u.id
+     INNER JOIN dokter d ON jt.dokter_id = d.id
+     WHERE YEAR(jt.tanggal_kunjungan) = ?
+     GROUP BY MONTH(jt.tanggal_kunjungan)"
 );
 
 if ($stmtGrafik) {
@@ -625,22 +644,39 @@ $baseUrl = defined('BASE_URL') ? rtrim((string) BASE_URL, '/') : '';
              JANJI TEMU TERBARU
         ========================================= -->
 
-        <div class="content-card mb-4 fade-up">
+        <div class="content-card mb-4 fade-up" id="cardJanjiTerbaru">
 
             <div class="card-heading">
 
                 <div>
                     <h5>Janji Temu Terbaru</h5>
-                    <span>Daftar kunjungan pasien terbaru</span>
+                    <span id="subJanjiTerbaru" data-total="<?= $jumlahJanjiTampil; ?>">
+                        <?php if ($jumlahJanjiTampil > 6 && !$tampilkanSemuaJanji): ?>
+                            Menampilkan 6 dari <?= $jumlahJanjiTampil; ?> kunjungan pasien terbaru
+                        <?php elseif ($jumlahJanjiTampil > 0): ?>
+                            Menampilkan semua (<?= $jumlahJanjiTampil; ?>) kunjungan pasien
+                        <?php else: ?>
+                            Daftar kunjungan pasien terbaru
+                        <?php endif; ?>
+                    </span>
                 </div>
 
-                <a
-                    href="<?= htmlspecialchars($baseUrl, ENT_QUOTES, 'UTF-8'); ?>/admin/janji-temu/index.php"
-                    class="btn-view"
-                >
-                    Lihat Semua
-                    <i class="bi bi-arrow-right"></i>
-                </a>
+                <?php if ($jumlahJanjiTampil > 6): ?>
+                    <a
+                        href="<?= $tampilkanSemuaJanji ? 'dashboard.php#cardJanjiTerbaru' : 'dashboard.php?semua=1#cardJanjiTerbaru'; ?>"
+                        id="btnLihatSemuaJanji"
+                        class="btn-view"
+                        data-expanded="<?= $tampilkanSemuaJanji ? '1' : '0'; ?>"
+                    >
+                        <?php if ($tampilkanSemuaJanji): ?>
+                            Tampilkan Ringkas
+                            <i class="bi bi-chevron-up"></i>
+                        <?php else: ?>
+                            Lihat Semua
+                            <i class="bi bi-arrow-right"></i>
+                        <?php endif; ?>
+                    </a>
+                <?php endif; ?>
 
             </div>
 
@@ -662,45 +698,48 @@ $baseUrl = defined('BASE_URL') ? rtrim((string) BASE_URL, '/') : '';
 
                     <tbody>
 
-                        <?php if ($resultJanji && mysqli_num_rows($resultJanji) > 0): ?>
+                        <?php if (!empty($daftarJanjiTerbaru)): ?>
 
-                            <?php while ($janji = mysqli_fetch_assoc($resultJanji)): ?>
+                            <?php
+                            $statusLabel = [
+                                'menunggu' => 'Menunggu',
+                                'disetujui' => 'Disetujui',
+                                'ditolak' => 'Ditolak',
+                                'dibatalkan' => 'Dibatalkan',
+                                'menunggu_pemeriksaan' => 'Menunggu Pemeriksaan',
+                                'sedang_diperiksa' => 'Sedang Diperiksa',
+                                'menunggu_obat' => 'Menunggu Obat',
+                                'menunggu_pembayaran' => 'Menunggu Pembayaran',
+                                'selesai' => 'Selesai',
+                                'tidak_hadir' => 'Tidak Hadir'
+                            ];
+
+                            $statusClass = [
+                                'menunggu' => 'status-menunggu',
+                                'disetujui' => 'status-disetujui',
+                                'ditolak' => 'status-ditolak',
+                                'dibatalkan' => 'status-dibatalkan',
+                                'menunggu_pemeriksaan' => 'status-menunggu',
+                                'sedang_diperiksa' => 'status-disetujui',
+                                'menunggu_obat' => 'status-menunggu',
+                                'menunggu_pembayaran' => 'status-menunggu',
+                                'selesai' => 'status-selesai',
+                                'tidak_hadir' => 'status-ditolak'
+                            ];
+                            ?>
+
+                            <?php foreach ($daftarJanjiTerbaru as $idx => $janji): ?>
 
                                 <?php
-
-                                $statusLabel = [
-                                    'menunggu' => 'Menunggu',
-                                    'disetujui' => 'Disetujui',
-                                    'ditolak' => 'Ditolak',
-                                    'dibatalkan' => 'Dibatalkan',
-                                    'menunggu_pemeriksaan' => 'Menunggu Pemeriksaan',
-                                    'sedang_diperiksa' => 'Sedang Diperiksa',
-                                    'menunggu_obat' => 'Menunggu Obat',
-                                    'menunggu_pembayaran' => 'Menunggu Pembayaran',
-                                    'selesai' => 'Selesai',
-                                    'tidak_hadir' => 'Tidak Hadir'
-                                ];
-
-                                $statusClass = [
-                                    'menunggu' => 'status-menunggu',
-                                    'disetujui' => 'status-disetujui',
-                                    'ditolak' => 'status-ditolak',
-                                    'dibatalkan' => 'status-dibatalkan',
-                                    'menunggu_pemeriksaan' => 'status-menunggu',
-                                    'sedang_diperiksa' => 'status-disetujui',
-                                    'menunggu_obat' => 'status-menunggu',
-                                    'menunggu_pembayaran' => 'status-menunggu',
-                                    'selesai' => 'status-selesai',
-                                    'tidak_hadir' => 'status-ditolak'
-                                ];
-
                                 $status = $janji['status'];
-
                                 $class = $statusClass[$status] ?? 'status-default';
-
+                                $isExtraRow = ($idx >= 6);
+                                $rowClass = $isExtraRow
+                                    ? ('janji-extra-row' . ($tampilkanSemuaJanji ? '' : ' d-none'))
+                                    : '';
                                 ?>
 
-                                <tr>
+                                <tr<?= $rowClass !== '' ? ' class="' . $rowClass . '"' : ''; ?>>
 
                                     <td>
                                         <div class="patient-name">
@@ -740,7 +779,7 @@ $baseUrl = defined('BASE_URL') ? rtrim((string) BASE_URL, '/') : '';
 
                                 </tr>
 
-                            <?php endwhile; ?>
+                            <?php endforeach; ?>
 
                         <?php else: ?>
 
@@ -783,5 +822,41 @@ $baseUrl = defined('BASE_URL') ? rtrim((string) BASE_URL, '/') : '';
 ></div>
 
 <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+
+<script>
+document.addEventListener('DOMContentLoaded', function () {
+    const btnLihatSemua = document.getElementById('btnLihatSemuaJanji');
+    const subJudul = document.getElementById('subJanjiTerbaru');
+    const extraRows = document.querySelectorAll('.janji-extra-row');
+
+    if (!btnLihatSemua || extraRows.length === 0) return;
+
+    btnLihatSemua.addEventListener('click', function (e) {
+        e.preventDefault();
+
+        const isExpanded = btnLihatSemua.getAttribute('data-expanded') === '1';
+        const nextExpanded = !isExpanded;
+        const totalData = subJudul ? (subJudul.getAttribute('data-total') || '') : '';
+
+        extraRows.forEach(function (row) {
+            row.classList.toggle('d-none', !nextExpanded);
+        });
+
+        btnLihatSemua.setAttribute('data-expanded', nextExpanded ? '1' : '0');
+
+        if (nextExpanded) {
+            btnLihatSemua.innerHTML = 'Tampilkan Ringkas <i class="bi bi-chevron-up"></i>';
+            if (subJudul && totalData !== '') {
+                subJudul.textContent = 'Menampilkan semua (' + totalData + ') kunjungan pasien';
+            }
+        } else {
+            btnLihatSemua.innerHTML = 'Lihat Semua <i class="bi bi-arrow-right"></i>';
+            if (subJudul && totalData !== '') {
+                subJudul.textContent = 'Menampilkan 6 dari ' + totalData + ' kunjungan pasien terbaru';
+            }
+        }
+    });
+});
+</script>
 
 <?php require_once __DIR__ . '/../layouts/footer.php'; ?>
