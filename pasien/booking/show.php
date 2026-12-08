@@ -151,8 +151,6 @@ $kodeAntrean = function_exists('formatKodeAntrean')
     )
     : 'A-' . str_pad((string) $data['id'], 2, '0', STR_PAD_LEFT);
 
-$bisaEdit = in_array($status, ['menunggu', 'disetujui'], true);
-$bisaHapus = in_array($status, ['menunggu', 'disetujui'], true);
 ?>
 
 <?php require_once __DIR__ . '/../../layouts/header.php'; ?>
@@ -180,24 +178,7 @@ $bisaHapus = in_array($status, ['menunggu', 'disetujui'], true);
             <div class="d-flex gap-2 align-items-center flex-wrap">
                 <span class="status <?= htmlspecialchars($statusClass); ?>">
                     <?= htmlspecialchars($statusLabel); ?>
-                </span>
-
-                <?php if ($bisaEdit): ?>
-                    <a href="edit.php?id=<?= (int) $data['id']; ?>" class="btn-primary-custom">
-                        <i class="bi bi-pencil-square"></i>
-                        Edit
-                    </a>
-                <?php endif; ?>
-
-                <?php if ($bisaHapus): ?>
-                    <form action="hapus.php" method="POST" class="d-inline" onsubmit="return confirm('Yakin ingin menghapus/membatalkan booking ini?');">
-                        <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($_SESSION['csrf_booking_pasien']); ?>">
-                        <input type="hidden" name="id" value="<?= (int) $data['id']; ?>">
-                        <button type="submit" class="btn btn-danger rounded-3 px-3 py-2 fw-bold" style="font-size:12px;">
-                            <i class="bi bi-trash3 me-1"></i> Hapus
-                        </button>
-                    </form>
-                <?php endif; ?>
+                </span>                
             </div>
         </div>
 
