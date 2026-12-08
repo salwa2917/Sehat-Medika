@@ -130,9 +130,13 @@ $jamKunjungan = '';
 $keluhan = '';
 $error = '';
 
-// Jika pasien membuka link langsung untuk dokter yang sudah dibooking
 if ($_SERVER['REQUEST_METHOD'] !== 'POST' && $dokterId > 0 && in_array($dokterId, $dokterDibookingIds, true)) {
     $error = 'Dokter yang dipilih sudah dibooking dan saat ini berstatus Tidak Tersedia. Silakan pilih dokter lain.';
+    $_SESSION['swal'] = [
+        'title' => 'Dokter Sudah Dibooking',
+        'text'  => $error,
+        'icon'  => 'warning',
+    ];
     $dokterId = 0;
     $jadwalId = 0;
 }
@@ -169,7 +173,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         } elseif ($keluhan === '') {
             $error = 'Keluhan awal wajib diisi.';
         } else {
-            // PAKSA TANGGAL & JAM KUNJUNGAN MENGIKUTI JADWAL PRAKTIK
             $hariJadwal = (string) ($jadwalDipilih['hari'] ?? '');
             $nomorHariTarget = $mapHariKeNomor[$hariJadwal] ?? 0;
             $jamMulaiNorm = substr((string) $jadwalDipilih['jam_mulai'], 0, 5);
@@ -193,7 +196,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             mysqli_begin_transaction($conn);
 
             try {
-                // KUNCI BARIS DOKTER & CEK ULANG DOUBLE BOOKING
                 $lockDokter = mysqli_prepare($conn, "SELECT id FROM dokter WHERE id = ? FOR UPDATE");
                 if (!$lockDokter) {
                     throw new Exception('Gagal mengunci data dokter.');
@@ -221,7 +223,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     throw new Exception('DOKTER_SUDAH_DIBOOKING');
                 }
 
-                // KUNCI BARIS JADWAL & CEK STATUS SERTA KUOTA
                 $lockJadwal = mysqli_prepare(
                     $conn,
                     "SELECT id, kuota, status FROM jadwal_dokter WHERE id = ? FOR UPDATE"
@@ -292,7 +293,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $newId = mysqli_insert_id($conn);
                 mysqli_stmt_close($stmtInsert);
 
-                // UBAH STATUS JADWAL DOKTER MENJADI TIDAK TERSEDIA
                 $stmtNonaktifJadwal = mysqli_prepare(
                     $conn,
                     "UPDATE jadwal_dokter
@@ -345,6 +345,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 }
             }
         }
+    }
+
+    if ($error !== '') {
+        $_SESSION['swal'] = [
+            'title' => 'Dokter Sudah Dibooking',
+            'text'  => $error,
+            'icon'  => 'warning',
+        ];
     }
 }
 ?>
@@ -420,7 +428,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                                 ?>
                                 <option
                                     value="<?= $idDk; ?>"
-                                    <?= $dokterTidakTersedia ? 'data-tidak-tersedia="1" disabled' : ''; ?>
+                                    <?= $dokterTidakTersedia ? 'data-tidak-tersedia="1"' : ''; ?>
                                     <?= (!$dokterTidakTersedia && $dokterId === $idDk) ? 'selected' : ''; ?>
                                 >
                                     <?= htmlspecialchars($dk['nama_dokter']); ?>
@@ -449,7 +457,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                                     data-jam-selesai="<?= htmlspecialchars(substr((string) $jd['jam_selesai'], 0, 5)); ?>"
                                     data-kuota="<?= (int) ($jd['kuota'] ?? 0); ?>"
                                     <?= ($tersedia && $jadwalId === $idJd) ? 'selected' : ''; ?>
-                                    <?= !$tersedia ? 'data-tidak-tersedia="1" disabled' : ''; ?>
+                                    <?= !$tersedia ? 'data-tidak-tersedia="1"' : ''; ?>
                                 >
                                     <?= htmlspecialchars($jd['nama_dokter']); ?> —
                                     <?= htmlspecialchars($jd['hari']); ?>

@@ -58,7 +58,7 @@ $query = "
     FROM janji_temu j
     INNER JOIN pasien p ON j.pasien_id = p.id
     INNER JOIN users u ON p.user_id = u.id
-    INNER JOIN dokter d ON j.dokter_id = d.id
+    LEFT JOIN dokter d ON j.dokter_id = d.id
     LEFT JOIN spesialisasi s ON d.spesialisasi_id = s.id
     WHERE j.id = ?
 ";
@@ -211,6 +211,21 @@ $dokterId = (int) ($janji['dokter_id'] ?? $janji['id_dokter'] ?? 0);
 $dokterLamaId = $dokterId;
 $jadwalId = (int) ($janji['jadwal_id'] ?? $janji['id_jadwal'] ?? 0);
 
+if ($jadwalId > 0) {
+    foreach ($jadwalList as $jdItem) {
+        if ((int) $jdItem['id'] === $jadwalId) {
+            $dokterDariJadwal = (int) ($jdItem['dokter_id'] ?? 0);
+            if ($dokterDariJadwal > 0) {
+                $dokterId = $dokterDariJadwal;
+                if ($dokterLamaId < 1) {
+                    $dokterLamaId = $dokterDariJadwal;
+                }
+            }
+            break;
+        }
+    }
+}
+
 if ($dokterId < 1 && !empty($janji['nama_dokter'])) {
     foreach ($dokterList as $dItem) {
         if (strcasecmp(trim($dItem['nama_dokter']), trim($janji['nama_dokter'])) === 0) {
@@ -292,8 +307,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
     if (!$pasienBaru || $pasienBaru < 1) {
         $error = 'Pasien wajib dipilih.';
-    } elseif (!$dokterBaru || $dokterBaru < 1) {
-        $error = 'Dokter wajib dipilih.';
     } elseif (!$jadwalBaru || $jadwalBaru < 1) {
         $error = 'Jadwal praktik wajib dipilih.';
     } elseif (!in_array($statusBaru, $allowedStatus, true)) {
@@ -306,7 +319,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $error = 'Janji temu yang sudah dibatalkan tidak dapat diaktifkan kembali.';
     }
 
-    // CEK PASIEN
     if ($error === '') {
         $cekPasien = mysqli_prepare($conn, "SELECT id FROM pasien WHERE id = ?");
         mysqli_stmt_bind_param($cekPasien, "i", $pasienBaru);
@@ -317,18 +329,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         mysqli_stmt_close($cekPasien);
     }
 
-    // CEK DOKTER
-    if ($error === '') {
-        $cekDokter = mysqli_prepare($conn, "SELECT id FROM dokter WHERE id = ?");
-        mysqli_stmt_bind_param($cekDokter, "i", $dokterBaru);
-        mysqli_stmt_execute($cekDokter);
-        if (mysqli_stmt_get_result($cekDokter)->num_rows === 0) {
-            $error = 'Data dokter tidak ditemukan.';
-        }
-        mysqli_stmt_close($cekDokter);
-    }
-
-    // CEK JADWAL DOKTER & OTOMATIS PAKSA TANGGAL + JAM MENGIKUTI JADWAL PRAKTIK
     if ($error === '') {
         $cekJadwal = mysqli_prepare(
             $conn,
@@ -341,45 +341,47 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $jadwalDipilih = mysqli_fetch_assoc(mysqli_stmt_get_result($cekJadwal));
         mysqli_stmt_close($cekJadwal);
 
-        $jadwalDiganti = (
-            (int) $jadwalBaru !== (int) $janji['jadwal_id'] ||
-            (int) $dokterBaru !== (int) $janji['dokter_id']
-        );
-
         if (!$jadwalDipilih) {
             $error = 'Jadwal praktik tidak ditemukan.';
-        } elseif ((int) $jadwalDipilih['dokter_id'] !== $dokterBaru) {
-            $error = 'Jadwal praktik harus milik dokter yang sama dengan dokter yang dipilih.';
-        } elseif ($jadwalDiganti && ($jadwalDipilih['status'] ?? '') !== 'tersedia') {
-            $error = 'Dokter dan jadwal praktik tersebut sedang tidak tersedia.';
         } else {
-            $hariJadwal = (string) ($jadwalDipilih['hari'] ?? '');
-            $nomorHariTarget = $mapHariKeNomor[$hariJadwal] ?? 0;
-            $jamMulaiNorm = substr((string) $jadwalDipilih['jam_mulai'], 0, 5);
-            $jamSelesaiNorm = substr((string) $jadwalDipilih['jam_selesai'], 0, 5);
+            $dokterBaru = (int) $jadwalDipilih['dokter_id'];
 
-            if ($nomorHariTarget === 0) {
-                $error = 'Hari jadwal praktik tidak valid.';
+            $jadwalDiganti = (
+                (int) $jadwalBaru !== (int) $janji['jadwal_id'] ||
+                (int) $dokterBaru !== (int) $janji['dokter_id']
+            );
+
+            if ($jadwalDiganti && ($jadwalDipilih['status'] ?? '') !== 'tersedia') {
+                $error = 'Dokter dan jadwal praktik tersebut sudah dibooking dan sedang tidak tersedia.';
             } else {
-                $tglLama = (string) ($janji['tanggal_kunjungan'] ?? '');
-                $jamLama = substr((string) ($janji['jam_kunjungan'] ?? ''), 0, 5);
-                $hariTglLama = $tglLama !== '' ? ($mapHari[(int) date('N', strtotime($tglLama))] ?? '') : '';
+                $hariJadwal = (string) ($jadwalDipilih['hari'] ?? '');
+                $nomorHariTarget = $mapHariKeNomor[$hariJadwal] ?? 0;
+                $jamMulaiNorm = substr((string) $jadwalDipilih['jam_mulai'], 0, 5);
+                $jamSelesaiNorm = substr((string) $jadwalDipilih['jam_selesai'], 0, 5);
 
-                if (!$jadwalDiganti && $tglLama !== '' && $hariTglLama === $hariJadwal) {
-                    $tanggalBaru = $tglLama;
-                    $jamBaru = ($jamLama >= $jamMulaiNorm && $jamLama <= $jamSelesaiNorm)
-                        ? $jamLama
-                        : $jamMulaiNorm;
+                if ($nomorHariTarget === 0) {
+                    $error = 'Hari jadwal praktik tidak valid.';
                 } else {
-                    $nomorHariSekarang = (int) date('N');
-                    $selisihHari = ($nomorHariTarget - $nomorHariSekarang + 7) % 7;
+                    $tglLama = (string) ($janji['tanggal_kunjungan'] ?? '');
+                    $jamLama = substr((string) ($janji['jam_kunjungan'] ?? ''), 0, 5);
+                    $hariTglLama = $tglLama !== '' ? ($mapHari[(int) date('N', strtotime($tglLama))] ?? '') : '';
 
-                    if ($selisihHari === 0 && date('H:i') > $jamMulaiNorm) {
-                        $selisihHari = 7;
+                    if (!$jadwalDiganti && $tglLama !== '' && $hariTglLama === $hariJadwal) {
+                        $tanggalBaru = $tglLama;
+                        $jamBaru = ($jamLama >= $jamMulaiNorm && $jamLama <= $jamSelesaiNorm)
+                            ? $jamLama
+                            : $jamMulaiNorm;
+                    } else {
+                        $nomorHariSekarang = (int) date('N');
+                        $selisihHari = ($nomorHariTarget - $nomorHariSekarang + 7) % 7;
+
+                        if ($selisihHari === 0 && date('H:i') > $jamMulaiNorm) {
+                            $selisihHari = 7;
+                        }
+
+                        $tanggalBaru = date('Y-m-d', strtotime("+{$selisihHari} days"));
+                        $jamBaru = $jamMulaiNorm;
                     }
-
-                    $tanggalBaru = date('Y-m-d', strtotime("+{$selisihHari} days"));
-                    $jamBaru = $jamMulaiNorm;
                 }
             }
         }
@@ -491,7 +493,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             }
             mysqli_stmt_close($update);
 
-            // SINKRONKAN STATUS JADWAL DOKTER (TIDAK TERSEDIA / TERSEDIA)
             sinkronStatusJadwalDokter($conn, (int) $dokterBaru);
             if ($dokterLamaId > 0 && $dokterLamaId !== (int) $dokterBaru) {
                 sinkronStatusJadwalDokter($conn, $dokterLamaId);
@@ -710,7 +711,7 @@ $statusBadgeClass = $statusClassMap[$status] ?? 'status-dibatalkan';
                                         <?php foreach ($dokterList as $d): ?>
                                             <?php
                                             $dId = (int) $d['id'];
-                                            $dokterTidakTersedia = ($dId !== $dokterLamaId)
+                                            $dokterTidakTersedia = ($dId !== $dokterId && $dId !== $dokterLamaId)
                                                 && (
                                                     in_array($dId, $dokterDibookingIds, true)
                                                     || ((int) ($d['jumlah_jadwal_tersedia'] ?? 0) === 0)
@@ -719,7 +720,7 @@ $statusBadgeClass = $statusClassMap[$status] ?? 'status-dibatalkan';
                                             <option
                                                 value="<?= $dId; ?>"
                                                 <?= ($dokterId === $dId) ? 'selected' : ''; ?>
-                                                <?= $dokterTidakTersedia ? 'data-tidak-tersedia="1" disabled' : ''; ?>
+                                                <?= $dokterTidakTersedia ? 'data-tidak-tersedia="1"' : ''; ?>
                                             >
                                                 <?= htmlspecialchars($d['nama_dokter']); ?>
                                                 <?= !empty($d['nama_spesialisasi']) ? ' - ' . htmlspecialchars($d['nama_spesialisasi']) : ''; ?>
@@ -728,7 +729,7 @@ $statusBadgeClass = $statusClassMap[$status] ?? 'status-dibatalkan';
                                         <?php endforeach; ?>
                                     </select>
                                     <small class="form-text text-muted">
-                                        Dokter yang sudah dibooking pasien lain otomatis berstatus Tidak Tersedia.
+                                        Otomatis mengikuti dokter pada jadwal praktik yang dipilih.
                                     </small>
                                 </div>
 
@@ -760,7 +761,7 @@ $statusBadgeClass = $statusClassMap[$status] ?? 'status-dibatalkan';
                                                 data-jam-selesai="<?= htmlspecialchars($jamSelesaiLabel); ?>"
                                                 data-kuota="<?= (int) $jd['kuota']; ?>"
                                                 <?= ($jadwalId === $jdId) ? 'selected' : ''; ?>
-                                                <?= !$tersedia ? 'data-tidak-tersedia="1" disabled' : ''; ?>
+                                                <?= !$tersedia ? 'data-tidak-tersedia="1"' : ''; ?>
                                             >
                                                 <?= htmlspecialchars($jd['nama_dokter']); ?> &bull;
                                                 <?= htmlspecialchars($jd['hari']); ?>

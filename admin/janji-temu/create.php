@@ -202,7 +202,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         } elseif ((int) $jadwalDipilih['dokter_id'] !== $dokter_id) {
             $error = 'Jadwal praktik harus milik dokter yang sama dengan dokter yang dipilih.';
         } elseif (($jadwalDipilih['status'] ?? '') !== 'tersedia') {
-            $error = 'Dokter dan jadwal praktik tersebut sedang tidak tersedia.';
+            $error = 'Dokter dan jadwal praktik tersebut sudah dibooking dan sedang tidak tersedia.';
         } else {
             $hariJadwal = (string) ($jadwalDipilih['hari'] ?? '');
             $nomorHariTarget = $mapHariKeNomor[$hariJadwal] ?? 0;
@@ -228,7 +228,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         mysqli_begin_transaction($conn);
 
         try {
-            // KUNCI BARIS DOKTER & JADWAL UNTUK MENCEGAH DOUBLE BOOKING
             $lockDokter = mysqli_prepare($conn, "SELECT id FROM dokter WHERE id = ? FOR UPDATE");
             if (!$lockDokter) {
                 throw new Exception('Gagal mengunci data dokter.');
@@ -328,7 +327,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             }
             mysqli_stmt_close($stmt);
 
-            // UBAH STATUS JADWAL DOKTER MENJADI TIDAK TERSEDIA
             $stmtNonaktifJadwal = mysqli_prepare(
                 $conn,
                 "UPDATE jadwal_dokter
@@ -456,7 +454,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                                     ?>
                                     <option
                                         value="<?= $dId; ?>"
-                                        <?= $dokterTidakTersedia ? 'data-tidak-tersedia="1" disabled' : ''; ?>
+                                        <?= $dokterTidakTersedia ? 'data-tidak-tersedia="1"' : ''; ?>
                                         <?= (!$dokterTidakTersedia && (int) ($_POST['dokter_id'] ?? 0) === $dId) ? 'selected' : ''; ?>
                                     >
                                         <?= htmlspecialchars($d['nama_dokter']); ?>
@@ -493,7 +491,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                                         data-jam-mulai="<?= htmlspecialchars($jamMulaiLabel); ?>"
                                         data-jam-selesai="<?= htmlspecialchars($jamSelesaiLabel); ?>"
                                         data-kuota="<?= (int) $jd['kuota']; ?>"
-                                        <?= !$jadwalTersedia ? 'data-tidak-tersedia="1" disabled' : ''; ?>
+                                        <?= !$jadwalTersedia ? 'data-tidak-tersedia="1"' : ''; ?>
                                         <?= ($jadwalTersedia && (int) ($_POST['jadwal_id'] ?? 0) === $jdId) ? 'selected' : ''; ?>
                                     >
                                         <?= htmlspecialchars($jd['nama_dokter']); ?> &bull;

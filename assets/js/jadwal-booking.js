@@ -25,6 +25,19 @@ document.addEventListener('DOMContentLoaded', function () {
     let lockedTanggal = inputTanggal ? inputTanggal.value : '';
     let lockedJam = inputJam ? inputJam.value : '';
 
+    // Simpan nilai valid terakhir untuk mengembalikan pilihan jika user mengklik dokter/jadwal yang sudah dibooking
+    let lastValidDokter = '';
+    const initOptDokter = selectDokter.options[selectDokter.selectedIndex];
+    if (initOptDokter && initOptDokter.value !== '' && !initOptDokter.hasAttribute('data-tidak-tersedia')) {
+        lastValidDokter = initOptDokter.value;
+    }
+
+    let lastValidJadwal = '';
+    const initOptJadwal = selectJadwal.options[selectJadwal.selectedIndex];
+    if (initOptJadwal && initOptJadwal.value !== '' && !initOptJadwal.hasAttribute('data-tidak-tersedia')) {
+        lastValidJadwal = initOptJadwal.value;
+    }
+
     if (!document.getElementById('style-lock-jadwal-booking')) {
         const style = document.createElement('style');
         style.id = 'style-lock-jadwal-booking';
@@ -42,8 +55,27 @@ document.addEventListener('DOMContentLoaded', function () {
                 opacity: 0.45;
                 pointer-events: none !important;
             }
+            #selectDokter option[data-tidak-tersedia],
+            #selectJadwal option[data-tidak-tersedia] {
+                color: #94a3b8;
+                background-color: #f8fafc;
+            }
         `;
         document.head.appendChild(style);
+    }
+
+    function tampilkanNotifSudahDibooking(judul, pesan) {
+        if (typeof Swal !== 'undefined') {
+            Swal.fire({
+                icon: 'warning',
+                title: judul,
+                text: pesan,
+                confirmButtonText: 'Mengerti',
+                confirmButtonColor: '#0d6efd'
+            });
+        } else {
+            alert(judul + '\n\n' + pesan);
+        }
     }
 
     function kunciInput(el, getLockedValue) {
@@ -79,6 +111,41 @@ document.addEventListener('DOMContentLoaded', function () {
             terpakaiMap = JSON.parse(rawTerpakai) || {};
         } catch (e) {
             terpakaiMap = {};
+        }
+    }
+
+    function cariDokterDariOpsiJadwal(optJadwal) {
+        if (!optJadwal || !optJadwal.value) return '';
+
+        const attrDokterId = optJadwal.getAttribute('data-dokter-id') || '';
+        if (attrDokterId) return String(attrDokterId);
+
+        const teksJadwal = (optJadwal.textContent || '').trim();
+        const namaDokterJadwal = teksJadwal.split(/[•—]/)[0].trim().toLowerCase();
+        if (!namaDokterJadwal) return '';
+
+        const matchOpt = Array.from(selectDokter.options).find(function (optDk) {
+            return optDk.value !== '' && optDk.textContent.toLowerCase().includes(namaDokterJadwal);
+        });
+
+        return matchOpt ? String(matchOpt.value) : '';
+    }
+
+    function setDokterMengikutiJadwal(optJadwal) {
+        const dokterIdTarget = cariDokterDariOpsiJadwal(optJadwal);
+        if (!dokterIdTarget) return;
+
+        const optDokterTarget = Array.from(selectDokter.options).find(function (opt) {
+            return String(opt.value) === dokterIdTarget;
+        });
+
+        if (optDokterTarget) {
+            if (!optJadwal.hasAttribute('data-tidak-tersedia')) {
+                optDokterTarget.removeAttribute('data-tidak-tersedia');
+            }
+            optDokterTarget.selected = true;
+            selectDokter.value = dokterIdTarget;
+            lastValidDokter = dokterIdTarget;
         }
     }
 
@@ -256,6 +323,11 @@ document.addEventListener('DOMContentLoaded', function () {
     }
 
     function syncJadwalDenganDokter(resetJikaTidakCocok) {
+        const optJadwalSebelumSync = selectJadwal.options[selectJadwal.selectedIndex];
+        if (!resetJikaTidakCocok && optJadwalSebelumSync && optJadwalSebelumSync.value !== '') {
+            setDokterMengikutiJadwal(optJadwalSebelumSync);
+        }
+
         const dokterDipilih = selectDokter.value;
         const optDokterAktif = selectDokter.options[selectDokter.selectedIndex];
         const dokterTidakTersedia = optDokterAktif && optDokterAktif.hasAttribute('data-tidak-tersedia');
@@ -263,6 +335,7 @@ document.addEventListener('DOMContentLoaded', function () {
         const kandidatJadwal = resetJikaTidakCocok ? '' : (selectJadwal.value || initialJadwalId);
         let matchCount = 0;
         let jadwalTerpilihCocok = false;
+        let opsiTersediaTunggal = null;
 
         selectJadwal.innerHTML = '';
         if (placeholderOption) {
@@ -280,11 +353,12 @@ document.addEventListener('DOMContentLoaded', function () {
             }
 
             opt.hidden = false;
-            opt.disabled = isTidakTersedia;
+            opt.disabled = false;
             selectJadwal.appendChild(opt);
 
             if (!isTidakTersedia) {
                 matchCount++;
+                opsiTersediaTunggal = opt;
             }
             if (!isTidakTersedia && kandidatJadwal !== '' && opt.value === kandidatJadwal) {
                 opt.selected = true;
@@ -294,8 +368,14 @@ document.addEventListener('DOMContentLoaded', function () {
             }
         });
 
+        if (!jadwalTerpilihCocok && resetJikaTidakCocok && dokterDipilih !== '' && matchCount === 1 && opsiTersediaTunggal) {
+            opsiTersediaTunggal.selected = true;
+            jadwalTerpilihCocok = true;
+        }
+
         if (!jadwalTerpilihCocok || dokterTidakTersedia) {
             selectJadwal.value = '';
+            lastValidJadwal = '';
             if (resetJikaTidakCocok || dokterTidakTersedia) {
                 if (inputTanggal) {
                     lockedTanggal = '';
@@ -306,6 +386,8 @@ document.addEventListener('DOMContentLoaded', function () {
                     inputJam.value = '';
                 }
             }
+        } else {
+            lastValidJadwal = selectJadwal.value;
         }
 
         if (infoJadwal) {
@@ -335,18 +417,47 @@ document.addEventListener('DOMContentLoaded', function () {
     }
 
     selectDokter.addEventListener('change', function () {
+        const optDokter = selectDokter.options[selectDokter.selectedIndex];
+        if (optDokter && optDokter.hasAttribute('data-tidak-tersedia')) {
+            const namaDokter = (optDokter.textContent || '')
+                .replace(/\[Tidak Tersedia\]/gi, '')
+                .trim();
+
+            tampilkanNotifSudahDibooking(
+                'Dokter Sudah Dibooking',
+                `Maaf, ${namaDokter} sudah dibooking dan saat ini berstatus Tidak Tersedia. Silakan pilih dokter lain.`
+            );
+
+            selectDokter.value = lastValidDokter;
+            syncJadwalDenganDokter(lastValidDokter === '');
+            return;
+        }
+
+        lastValidDokter = selectDokter.value;
         syncJadwalDenganDokter(true);
     });
 
     selectJadwal.addEventListener('change', function () {
         const optAktif = selectJadwal.options[selectJadwal.selectedIndex];
+        if (optAktif && optAktif.hasAttribute('data-tidak-tersedia')) {
+            const namaDokter = (optAktif.textContent || '')
+                .split(/[•—]/)[0]
+                .replace(/\[Tidak Tersedia\]/gi, '')
+                .trim();
+
+            tampilkanNotifSudahDibooking(
+                'Dokter Sudah Dibooking',
+                `Maaf, ${namaDokter} pada jadwal praktik tersebut sudah dibooking dan saat ini tidak tersedia. Silakan pilih jadwal lain.`
+            );
+
+            selectJadwal.value = lastValidJadwal;
+            syncJadwalDenganDokter(false);
+            return;
+        }
+
+        lastValidJadwal = selectJadwal.value;
         if (optAktif && optAktif.value !== '') {
-            const dokterJadwal = optAktif.getAttribute('data-dokter-id') || '';
-            if (dokterJadwal && selectDokter.value !== dokterJadwal) {
-                selectDokter.value = dokterJadwal;
-                syncJadwalDenganDokter(false);
-                return;
-            }
+            setDokterMengikutiJadwal(optAktif);
         }
         syncJadwalDenganDokter(false);
     });
