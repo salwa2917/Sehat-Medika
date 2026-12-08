@@ -16,6 +16,26 @@ if (empty($_SESSION['csrf_booking_pasien'])) {
 $activeMenu = 'booking';
 $userId = (int) ($_SESSION['user_id'] ?? 0);
 
+$mapHari = [
+    1 => 'Senin',
+    2 => 'Selasa',
+    3 => 'Rabu',
+    4 => 'Kamis',
+    5 => 'Jumat',
+    6 => 'Sabtu',
+    7 => 'Minggu',
+];
+
+$mapHariKeNomor = [
+    'Senin'  => 1,
+    'Selasa' => 2,
+    'Rabu'   => 3,
+    'Kamis'  => 4,
+    'Jumat'  => 5,
+    'Sabtu'  => 6,
+    'Minggu' => 7,
+];
+
 // AMBIL PROFIL PASIEN LOGIN
 $pasien = null;
 $stmtPasien = mysqli_prepare(
@@ -51,13 +71,33 @@ if ($stmtNotif) {
     mysqli_stmt_close($stmtNotif);
 }
 
-// AMBIL DATA DOKTER & SPESIALISASI
+// DAFTAR DOKTER YANG SUDAH DIBOOKING (STATUS AKTIF MENUNGGU / DISETUJUI)
+$dokterDibookingIds = [];
+$qDokterBooked = mysqli_query(
+    $conn,
+    "SELECT DISTINCT dokter_id
+     FROM janji_temu
+     WHERE status IN ('menunggu', 'disetujui')"
+);
+if ($qDokterBooked) {
+    while ($rBooked = mysqli_fetch_assoc($qDokterBooked)) {
+        $dokterDibookingIds[] = (int) $rBooked['dokter_id'];
+    }
+}
+
+// AMBIL DATA DOKTER, SPESIALISASI & KETERSEDIAAN JADWAL
 $dokterList = [];
 $qDokter = mysqli_query(
     $conn,
-    "SELECT d.id, d.nama_dokter, s.nama_spesialisasi
+    "SELECT
+        d.id,
+        d.nama_dokter,
+        s.nama_spesialisasi,
+        SUM(CASE WHEN jd.status = 'tersedia' THEN 1 ELSE 0 END) AS jumlah_jadwal_tersedia
      FROM dokter d
      LEFT JOIN spesialisasi s ON d.spesialisasi_id = s.id
+     LEFT JOIN jadwal_dokter jd ON jd.dokter_id = d.id
+     GROUP BY d.id, d.nama_dokter, s.nama_spesialisasi
      ORDER BY d.nama_dokter ASC"
 );
 if ($qDokter) {
@@ -83,22 +123,19 @@ if ($qJadwal) {
     }
 }
 
-$mapHari = [
-    1 => 'Senin',
-    2 => 'Selasa',
-    3 => 'Rabu',
-    4 => 'Kamis',
-    5 => 'Jumat',
-    6 => 'Sabtu',
-    7 => 'Minggu',
-];
-
 $dokterId = filter_input(INPUT_GET, 'dokter_id', FILTER_VALIDATE_INT) ?: 0;
 $jadwalId = filter_input(INPUT_GET, 'jadwal_id', FILTER_VALIDATE_INT) ?: 0;
-$tanggalKunjungan = trim($_GET['tanggal'] ?? '');
-$jamKunjungan = trim($_GET['jam'] ?? '');
+$tanggalKunjungan = '';
+$jamKunjungan = '';
 $keluhan = '';
 $error = '';
+
+// Jika pasien membuka link langsung untuk dokter yang sudah dibooking
+if ($_SERVER['REQUEST_METHOD'] !== 'POST' && $dokterId > 0 && in_array($dokterId, $dokterDibookingIds, true)) {
+    $error = 'Dokter yang dipilih sudah dibooking dan saat ini berstatus Tidak Tersedia. Silakan pilih dokter lain.';
+    $dokterId = 0;
+    $jadwalId = 0;
+}
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $token = $_POST['csrf_token'] ?? '';
@@ -111,13 +148,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     } else {
         $dokterId = filter_input(INPUT_POST, 'dokter_id', FILTER_VALIDATE_INT) ?: 0;
         $jadwalId = filter_input(INPUT_POST, 'jadwal_id', FILTER_VALIDATE_INT) ?: 0;
-        $tanggalKunjungan = trim($_POST['tanggal_kunjungan'] ?? '');
-        $jamKunjungan = trim($_POST['jam_kunjungan'] ?? '');
         $keluhan = trim($_POST['keluhan'] ?? '');
-
-        if (strlen($jamKunjungan) === 5) {
-            $jamKunjungan .= ':00';
-        }
 
         $jadwalDipilih = null;
         foreach ($jadwalList as $jd) {
@@ -127,43 +158,99 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             }
         }
 
-        $hariTanggal = '';
-        if ($tanggalKunjungan !== '' && strtotime($tanggalKunjungan) !== false) {
-            $hariTanggal = $mapHari[(int) date('N', strtotime($tanggalKunjungan))] ?? '';
-        }
-
         if ($dokterId < 1) {
             $error = 'Silakan pilih dokter terlebih dahulu.';
         } elseif ($jadwalId < 1 || !$jadwalDipilih) {
             $error = 'Silakan pilih jadwal praktik dokter yang valid.';
         } elseif ((int) $jadwalDipilih['dokter_id'] !== $dokterId) {
             $error = 'Jadwal praktik tidak sesuai dengan dokter yang dipilih.';
-        } elseif (($jadwalDipilih['status'] ?? '') !== 'tersedia') {
-            $error = 'Jadwal praktik dokter sedang tidak tersedia.';
-        } elseif ($tanggalKunjungan === '' || strtotime($tanggalKunjungan) === false) {
-            $error = 'Tanggal kunjungan wajib diisi dengan format yang valid.';
-        } elseif ($tanggalKunjungan < date('Y-m-d')) {
-            $error = 'Tanggal kunjungan tidak boleh di masa lalu.';
-        } elseif ($hariTanggal !== $jadwalDipilih['hari']) {
-            $error = "Tanggal kunjungan jatuh pada hari {$hariTanggal}, tidak sesuai dengan jadwal hari {$jadwalDipilih['hari']}.";
-        } elseif ($jamKunjungan === '' || strtotime($jamKunjungan) === false) {
-            $error = 'Jam kunjungan wajib diisi.';
-        } elseif ($jamKunjungan < $jadwalDipilih['jam_mulai'] || $jamKunjungan > $jadwalDipilih['jam_selesai']) {
-            $error = 'Jam kunjungan harus berada di rentang jam praktik (' . substr((string) $jadwalDipilih['jam_mulai'], 0, 5) . ' - ' . substr((string) $jadwalDipilih['jam_selesai'], 0, 5) . ' WIB).';
+        } elseif (($jadwalDipilih['status'] ?? '') !== 'tersedia' || in_array($dokterId, $dokterDibookingIds, true)) {
+            $error = 'Dokter dan jadwal praktik tersebut sudah dibooking dan sedang tidak tersedia.';
         } elseif ($keluhan === '') {
             $error = 'Keluhan awal wajib diisi.';
         } else {
-            $kuotaJadwal = (int) ($jadwalDipilih['kuota'] ?? 0);
-            if ($kuotaJadwal > 0) {
-                $stmtKuota = mysqli_prepare(
+            // PAKSA TANGGAL & JAM KUNJUNGAN MENGIKUTI JADWAL PRAKTIK
+            $hariJadwal = (string) ($jadwalDipilih['hari'] ?? '');
+            $nomorHariTarget = $mapHariKeNomor[$hariJadwal] ?? 0;
+            $jamMulaiNorm = substr((string) $jadwalDipilih['jam_mulai'], 0, 5);
+
+            if ($nomorHariTarget === 0) {
+                $error = 'Hari jadwal praktik tidak valid.';
+            } else {
+                $nomorHariSekarang = (int) date('N');
+                $selisihHari = ($nomorHariTarget - $nomorHariSekarang + 7) % 7;
+
+                if ($selisihHari === 0 && date('H:i') > $jamMulaiNorm) {
+                    $selisihHari = 7;
+                }
+
+                $tanggalKunjungan = date('Y-m-d', strtotime("+{$selisihHari} days"));
+                $jamKunjungan = strlen($jamMulaiNorm) === 5 ? $jamMulaiNorm . ':00' : $jamMulaiNorm;
+            }
+        }
+
+        if ($error === '') {
+            mysqli_begin_transaction($conn);
+
+            try {
+                // KUNCI BARIS DOKTER & CEK ULANG DOUBLE BOOKING
+                $lockDokter = mysqli_prepare($conn, "SELECT id FROM dokter WHERE id = ? FOR UPDATE");
+                if (!$lockDokter) {
+                    throw new Exception('Gagal mengunci data dokter.');
+                }
+                mysqli_stmt_bind_param($lockDokter, "i", $dokterId);
+                mysqli_stmt_execute($lockDokter);
+                mysqli_stmt_close($lockDokter);
+
+                $cekDokterBooked = mysqli_prepare(
                     $conn,
-                    "SELECT COUNT(*) AS terpakai
+                    "SELECT COUNT(*) AS aktif
                      FROM janji_temu
-                     WHERE jadwal_id = ?
-                       AND tanggal_kunjungan = ?
-                       AND status NOT IN ('ditolak', 'dibatalkan')"
+                     WHERE dokter_id = ?
+                       AND status IN ('menunggu', 'disetujui')"
                 );
-                if ($stmtKuota) {
+                if (!$cekDokterBooked) {
+                    throw new Exception('Gagal memeriksa status booking dokter.');
+                }
+                mysqli_stmt_bind_param($cekDokterBooked, "i", $dokterId);
+                mysqli_stmt_execute($cekDokterBooked);
+                $aktifDokter = (int) (mysqli_fetch_assoc(mysqli_stmt_get_result($cekDokterBooked))['aktif'] ?? 0);
+                mysqli_stmt_close($cekDokterBooked);
+
+                if ($aktifDokter > 0) {
+                    throw new Exception('DOKTER_SUDAH_DIBOOKING');
+                }
+
+                // KUNCI BARIS JADWAL & CEK STATUS SERTA KUOTA
+                $lockJadwal = mysqli_prepare(
+                    $conn,
+                    "SELECT id, kuota, status FROM jadwal_dokter WHERE id = ? FOR UPDATE"
+                );
+                if (!$lockJadwal) {
+                    throw new Exception('Gagal mengunci data jadwal.');
+                }
+                mysqli_stmt_bind_param($lockJadwal, "i", $jadwalId);
+                mysqli_stmt_execute($lockJadwal);
+                $jadwalTerkunci = mysqli_fetch_assoc(mysqli_stmt_get_result($lockJadwal));
+                mysqli_stmt_close($lockJadwal);
+
+                if (($jadwalTerkunci['status'] ?? '') !== 'tersedia') {
+                    throw new Exception('DOKTER_SUDAH_DIBOOKING');
+                }
+
+                $kuotaJadwal = (int) ($jadwalTerkunci['kuota'] ?? 0);
+                if ($kuotaJadwal > 0) {
+                    $stmtKuota = mysqli_prepare(
+                        $conn,
+                        "SELECT COUNT(*) AS terpakai
+                         FROM janji_temu
+                         WHERE jadwal_id = ?
+                           AND tanggal_kunjungan = ?
+                           AND status NOT IN ('ditolak', 'dibatalkan')"
+                    );
+                    if (!$stmtKuota) {
+                        throw new Exception('Gagal memeriksa kuota jadwal.');
+                    }
                     mysqli_stmt_bind_param($stmtKuota, "is", $jadwalId, $tanggalKunjungan);
                     mysqli_stmt_execute($stmtKuota);
                     $dataKuota = mysqli_fetch_assoc(mysqli_stmt_get_result($stmtKuota));
@@ -171,22 +258,21 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     mysqli_stmt_close($stmtKuota);
 
                     if ($terpakai >= $kuotaJadwal) {
-                        $error = 'Kuota pada jadwal dan tanggal kunjungan tersebut sudah penuh.';
+                        throw new Exception('KUOTA_PENUH');
                     }
                 }
-            }
-        }
 
-        if ($error === '') {
-            $statusAwal = 'menunggu';
-            $stmtInsert = mysqli_prepare(
-                $conn,
-                "INSERT INTO janji_temu
-                    (pasien_id, dokter_id, jadwal_id, tanggal_kunjungan, jam_kunjungan, keluhan, status)
-                 VALUES (?, ?, ?, ?, ?, ?, ?)"
-            );
+                $statusAwal = 'menunggu';
+                $stmtInsert = mysqli_prepare(
+                    $conn,
+                    "INSERT INTO janji_temu
+                        (pasien_id, dokter_id, jadwal_id, tanggal_kunjungan, jam_kunjungan, keluhan, status)
+                     VALUES (?, ?, ?, ?, ?, ?, ?)"
+                );
+                if (!$stmtInsert) {
+                    throw new Exception('Gagal menyiapkan query penyimpanan booking.');
+                }
 
-            if ($stmtInsert) {
                 mysqli_stmt_bind_param(
                     $stmtInsert,
                     "iiissss",
@@ -199,36 +285,64 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     $statusAwal
                 );
 
-                if (mysqli_stmt_execute($stmtInsert)) {
-                    $newId = mysqli_insert_id($conn);
+                if (!mysqli_stmt_execute($stmtInsert)) {
                     mysqli_stmt_close($stmtInsert);
-
-                    $pesanNotif = "Pengajuan booking kunjungan tanggal " . date('d-m-Y', strtotime($tanggalKunjungan)) . " pukul " . substr($jamKunjungan, 0, 5) . " WIB berhasil dikirim dan menunggu konfirmasi.";
-                    $stmtInsNotif = mysqli_prepare(
-                        $conn,
-                        "INSERT INTO notifikasi (user_id, judul, pesan, status)
-                         VALUES (?, 'Booking Dokter Diajukan', ?, 'belum_dibaca')"
-                    );
-                    if ($stmtInsNotif) {
-                        mysqli_stmt_bind_param($stmtInsNotif, "is", $userId, $pesanNotif);
-                        mysqli_stmt_execute($stmtInsNotif);
-                        mysqli_stmt_close($stmtInsNotif);
-                    }
-
-                    $_SESSION['csrf_booking_pasien'] = bin2hex(random_bytes(32));
-                    $_SESSION['swal'] = [
-                        'title' => 'Booking Berhasil Diajukan',
-                        'text'  => 'Janji temu Anda sudah tercatat',
-                        'icon'  => 'success',
-                    ];
-                    header("Location: show.php?id=" . $newId);
-                    exit;
-                } else {
-                    $error = 'Gagal menyimpan booking: ' . mysqli_stmt_error($stmtInsert);
-                    mysqli_stmt_close($stmtInsert);
+                    throw new Exception('Gagal menyimpan data booking.');
                 }
-            } else {
-                $error = 'Gagal menyiapkan query penyimpanan booking.';
+                $newId = mysqli_insert_id($conn);
+                mysqli_stmt_close($stmtInsert);
+
+                // UBAH STATUS JADWAL DOKTER MENJADI TIDAK TERSEDIA
+                $stmtNonaktifJadwal = mysqli_prepare(
+                    $conn,
+                    "UPDATE jadwal_dokter
+                     SET status = 'tidak_tersedia'
+                     WHERE dokter_id = ?"
+                );
+                if (!$stmtNonaktifJadwal) {
+                    throw new Exception('Gagal menyiapkan pembaruan status dokter.');
+                }
+                mysqli_stmt_bind_param($stmtNonaktifJadwal, "i", $dokterId);
+                if (!mysqli_stmt_execute($stmtNonaktifJadwal)) {
+                    mysqli_stmt_close($stmtNonaktifJadwal);
+                    throw new Exception('Gagal memperbarui status dokter menjadi tidak tersedia.');
+                }
+                mysqli_stmt_close($stmtNonaktifJadwal);
+
+                $pesanNotif = "Pengajuan booking kunjungan tanggal " . date('d-m-Y', strtotime($tanggalKunjungan)) . " pukul " . substr($jamKunjungan, 0, 5) . " WIB berhasil dikirim dan menunggu konfirmasi.";
+                $stmtInsNotif = mysqli_prepare(
+                    $conn,
+                    "INSERT INTO notifikasi (user_id, judul, pesan, status)
+                     VALUES (?, 'Booking Dokter Diajukan', ?, 'belum_dibaca')"
+                );
+                if ($stmtInsNotif) {
+                    mysqli_stmt_bind_param($stmtInsNotif, "is", $userId, $pesanNotif);
+                    if (!mysqli_stmt_execute($stmtInsNotif)) {
+                        mysqli_stmt_close($stmtInsNotif);
+                        throw new Exception('Gagal menyimpan notifikasi.');
+                    }
+                    mysqli_stmt_close($stmtInsNotif);
+                }
+
+                mysqli_commit($conn);
+
+                $_SESSION['csrf_booking_pasien'] = bin2hex(random_bytes(32));
+                $_SESSION['swal'] = [
+                    'title' => 'Booking Berhasil Diajukan',
+                    'text'  => 'Janji temu Anda sudah tercatat.',
+                    'icon'  => 'success',
+                ];
+                header("Location: show.php?id=" . $newId);
+                exit;
+            } catch (Throwable $e) {
+                mysqli_rollback($conn);
+                if ($e->getMessage() === 'DOKTER_SUDAH_DIBOOKING') {
+                    $error = 'Dokter tersebut sudah dibooking dan saat ini berstatus Tidak Tersedia.';
+                } elseif ($e->getMessage() === 'KUOTA_PENUH') {
+                    $error = 'Kuota pada jadwal dan tanggal kunjungan tersebut sudah penuh.';
+                } else {
+                    $error = 'Gagal menyimpan booking. Silakan coba lagi.';
+                }
             }
         }
     }
@@ -237,6 +351,23 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
 <?php require_once __DIR__ . '/../../layouts/header.php'; ?>
 <?php require_once __DIR__ . '/../../layouts/sidebar.php'; ?>
+
+<style>
+    #inputTanggal[readonly],
+    #inputJam[readonly] {
+        background-color: #f1f5f9 !important;
+        color: #475569 !important;
+        cursor: not-allowed !important;
+        pointer-events: none !important;
+        user-select: none !important;
+    }
+
+    #inputTanggal[readonly]::-webkit-calendar-picker-indicator,
+    #inputJam[readonly]::-webkit-calendar-picker-indicator {
+        opacity: 0.45;
+        pointer-events: none !important;
+    }
+</style>
 
 <div class="sidebar-overlay" id="overlay"></div>
 
@@ -254,7 +385,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 </a>
                 <span class="heading-label d-block">LAYANAN PASIEN</span>
                 <h2>Buat Booking Dokter</h2>
-                <p>Pilih dokter, jadwal praktik yang tersedia, tanggal, dan jam kunjungan Anda.</p>
+                <p>Pilih dokter dan jadwal praktik yang masih tersedia untuk kunjungan Anda.</p>
             </div>
         </div>
 
@@ -269,7 +400,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             <div class="content-card-header mb-4">
                 <div>
                     <h5>Form Pengajuan Booking</h5>
-                    <p>Pastikan tanggal kunjungan sesuai dengan hari praktik jadwal dokter yang dipilih.</p>
+                    <p>Tanggal dan jam kunjungan otomatis mengikuti jadwal praktik yang dipilih.</p>
                 </div>
             </div>
 
@@ -282,10 +413,18 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                         <select name="dokter_id" id="selectDokter" class="form-select" required>
                             <option value="">-- Pilih Dokter --</option>
                             <?php foreach ($dokterList as $dk): ?>
-                                <?php $idDk = (int) $dk['id']; ?>
-                                <option value="<?= $idDk; ?>" <?= $dokterId === $idDk ? 'selected' : ''; ?>>
+                                <?php
+                                $idDk = (int) $dk['id'];
+                                $dokterTidakTersedia = in_array($idDk, $dokterDibookingIds, true)
+                                    || ((int) ($dk['jumlah_jadwal_tersedia'] ?? 0) === 0);
+                                ?>
+                                <option
+                                    value="<?= $idDk; ?>"
+                                    <?= $dokterTidakTersedia ? 'data-tidak-tersedia="1" disabled' : ''; ?>
+                                    <?= (!$dokterTidakTersedia && $dokterId === $idDk) ? 'selected' : ''; ?>
+                                >
                                     <?= htmlspecialchars($dk['nama_dokter']); ?>
-                                    (<?= htmlspecialchars($dk['nama_spesialisasi'] ?? 'Umum'); ?>)
+                                    (<?= htmlspecialchars($dk['nama_spesialisasi'] ?? 'Umum'); ?>)<?= $dokterTidakTersedia ? ' [Tidak Tersedia]' : ''; ?>
                                 </option>
                             <?php endforeach; ?>
                         </select>
@@ -298,16 +437,18 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                             <?php foreach ($jadwalList as $jd): ?>
                                 <?php
                                 $idJd = (int) $jd['id'];
-                                $tersedia = (($jd['status'] ?? '') === 'tersedia');
+                                $jdDokterId = (int) $jd['dokter_id'];
+                                $tersedia = (($jd['status'] ?? '') === 'tersedia')
+                                    && !in_array($jdDokterId, $dokterDibookingIds, true);
                                 ?>
                                 <option
                                     value="<?= $idJd; ?>"
-                                    data-dokter-id="<?= (int) $jd['dokter_id']; ?>"
+                                    data-dokter-id="<?= $jdDokterId; ?>"
                                     data-hari="<?= htmlspecialchars($jd['hari']); ?>"
                                     data-jam-mulai="<?= htmlspecialchars(substr((string) $jd['jam_mulai'], 0, 5)); ?>"
                                     data-jam-selesai="<?= htmlspecialchars(substr((string) $jd['jam_selesai'], 0, 5)); ?>"
                                     data-kuota="<?= (int) ($jd['kuota'] ?? 0); ?>"
-                                    <?= $jadwalId === $idJd ? 'selected' : ''; ?>
+                                    <?= ($tersedia && $jadwalId === $idJd) ? 'selected' : ''; ?>
                                     <?= !$tersedia ? 'data-tidak-tersedia="1" disabled' : ''; ?>
                                 >
                                     <?= htmlspecialchars($jd['nama_dokter']); ?> —
@@ -329,9 +470,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                             class="form-control"
                             min="<?= date('Y-m-d'); ?>"
                             value="<?= htmlspecialchars($tanggalKunjungan); ?>"
+                            readonly
+                            tabindex="-1"
                             required
                         >
-                        <small class="form-text text-muted" id="infoHariTanggal"></small>
+                        <small class="form-text text-muted" id="infoHariTanggal">Otomatis mengikuti hari jadwal praktik yang dipilih.</small>
                     </div>
 
                     <div class="col-md-6">
@@ -342,9 +485,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                             id="inputJam"
                             class="form-control"
                             value="<?= htmlspecialchars(substr($jamKunjungan, 0, 5)); ?>"
+                            readonly
+                            tabindex="-1"
                             required
                         >
-                        <small class="form-text text-muted" id="infoRentangJam"></small>
+                        <small class="form-text text-muted" id="infoRentangJam">Otomatis mengikuti jam mulai jadwal praktik yang dipilih.</small>
                     </div>
 
                     <div class="col-12">

@@ -50,7 +50,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         exit;
     }
 
-    $stmt = mysqli_prepare($conn, 'SELECT id, status FROM janji_temu WHERE id = ? AND pasien_id = ?');
+    $stmt = mysqli_prepare($conn, 'SELECT id, dokter_id, status FROM janji_temu WHERE id = ? AND pasien_id = ?');
     mysqli_stmt_bind_param($stmt, 'ii', $id, $pasienId);
     mysqli_stmt_execute($stmt);
     $booking = mysqli_fetch_assoc(mysqli_stmt_get_result($stmt));
@@ -76,19 +76,68 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         exit;
     }
 
-    $hapus = mysqli_prepare($conn, 'DELETE FROM janji_temu WHERE id = ? AND pasien_id = ?');
-    if ($hapus && mysqli_stmt_bind_param($hapus, 'ii', $id, $pasienId) && mysqli_stmt_execute($hapus)) {
+    $dokterId = (int) ($booking['dokter_id'] ?? 0);
+
+    mysqli_begin_transaction($conn);
+
+    try {
+        $hapus = mysqli_prepare($conn, 'DELETE FROM janji_temu WHERE id = ? AND pasien_id = ?');
+        if (!$hapus) {
+            throw new Exception('Gagal menyiapkan query hapus booking.');
+        }
+
+        mysqli_stmt_bind_param($hapus, 'ii', $id, $pasienId);
+        if (!mysqli_stmt_execute($hapus)) {
+            mysqli_stmt_close($hapus);
+            throw new Exception('Gagal menghapus data booking.');
+        }
         mysqli_stmt_close($hapus);
+
+        // KEMBALIKAN STATUS JADWAL DOKTER MENJADI TERSEDIA JIKA TIDAK ADA BOOKING AKTIF LAIN
+        if ($dokterId > 0) {
+            $stmtCekAktif = mysqli_prepare(
+                $conn,
+                "SELECT COUNT(*) AS aktif
+                 FROM janji_temu
+                 WHERE dokter_id = ?
+                   AND status IN ('menunggu', 'disetujui')"
+            );
+            if (!$stmtCekAktif) {
+                throw new Exception('Gagal memeriksa sisa booking aktif dokter.');
+            }
+            mysqli_stmt_bind_param($stmtCekAktif, 'i', $dokterId);
+            mysqli_stmt_execute($stmtCekAktif);
+            $sisaAktif = (int) (mysqli_fetch_assoc(mysqli_stmt_get_result($stmtCekAktif))['aktif'] ?? 0);
+            mysqli_stmt_close($stmtCekAktif);
+
+            if ($sisaAktif === 0) {
+                $stmtAktifJadwal = mysqli_prepare(
+                    $conn,
+                    "UPDATE jadwal_dokter
+                     SET status = 'tersedia'
+                     WHERE dokter_id = ?"
+                );
+                if (!$stmtAktifJadwal) {
+                    throw new Exception('Gagal menyiapkan pemulihan status jadwal dokter.');
+                }
+                mysqli_stmt_bind_param($stmtAktifJadwal, 'i', $dokterId);
+                if (!mysqli_stmt_execute($stmtAktifJadwal)) {
+                    mysqli_stmt_close($stmtAktifJadwal);
+                    throw new Exception('Gagal memulihkan status jadwal dokter.');
+                }
+                mysqli_stmt_close($stmtAktifJadwal);
+            }
+        }
+
+        mysqli_commit($conn);
         $_SESSION['csrf_booking_pasien'] = bin2hex(random_bytes(32));
         $_SESSION['swal'] = [
             'title' => 'Terhapus!',
             'text'  => 'Booking Anda berhasil dihapus.',
             'icon'  => 'success',
         ];
-    } else {
-        if ($hapus) {
-            mysqli_stmt_close($hapus);
-        }
+    } catch (Throwable $e) {
+        mysqli_rollback($conn);
         $_SESSION['swal'] = [
             'title' => 'Gagal Menghapus',
             'text'  => 'Terjadi kesalahan saat menghapus data booking.',
