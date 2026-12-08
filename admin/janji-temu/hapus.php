@@ -38,7 +38,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         exit;
     }
 
-    $stmt = mysqli_prepare($conn, 'SELECT id FROM janji_temu WHERE id = ?');
+    $stmt = mysqli_prepare($conn, 'SELECT id, dokter_id FROM janji_temu WHERE id = ?');
     if (!$stmt) {
         $_SESSION['swal'] = [
             'title' => 'Gagal Menghapus',
@@ -64,6 +64,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         exit;
     }
 
+    $dokterId = (int) ($janji['dokter_id'] ?? 0);
+
     mysqli_begin_transaction($conn);
 
     try {
@@ -79,12 +81,48 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         }
         mysqli_stmt_close($hapus);
 
+        // KEMBALIKAN STATUS JADWAL DOKTER MENJADI TERSEDIA JIKA TIDAK ADA BOOKING AKTIF LAIN
+        if ($dokterId > 0) {
+            $stmtCekAktif = mysqli_prepare(
+                $conn,
+                "SELECT COUNT(*) AS aktif
+                 FROM janji_temu
+                 WHERE dokter_id = ?
+                   AND status IN ('menunggu', 'disetujui')"
+            );
+            if (!$stmtCekAktif) {
+                throw new Exception('Gagal memeriksa sisa booking aktif dokter.');
+            }
+            mysqli_stmt_bind_param($stmtCekAktif, 'i', $dokterId);
+            mysqli_stmt_execute($stmtCekAktif);
+            $sisaAktif = (int) (mysqli_fetch_assoc(mysqli_stmt_get_result($stmtCekAktif))['aktif'] ?? 0);
+            mysqli_stmt_close($stmtCekAktif);
+
+            if ($sisaAktif === 0) {
+                $stmtAktifJadwal = mysqli_prepare(
+                    $conn,
+                    "UPDATE jadwal_dokter
+                     SET status = 'tersedia'
+                     WHERE dokter_id = ?"
+                );
+                if (!$stmtAktifJadwal) {
+                    throw new Exception('Gagal menyiapkan pemulihan status jadwal dokter.');
+                }
+                mysqli_stmt_bind_param($stmtAktifJadwal, 'i', $dokterId);
+                if (!mysqli_stmt_execute($stmtAktifJadwal)) {
+                    mysqli_stmt_close($stmtAktifJadwal);
+                    throw new Exception('Gagal memulihkan status jadwal dokter.');
+                }
+                mysqli_stmt_close($stmtAktifJadwal);
+            }
+        }
+
         mysqli_commit($conn);
         $_SESSION['csrf_janji_temu'] = bin2hex(random_bytes(32));
 
         $_SESSION['swal'] = [
             'title' => 'Terhapus!',
-            'text'  => 'Janji temu berhasil dihapus.',
+            'text'  => 'Janji temu berhasil dihapus dan status ketersediaan dokter telah diperbarui.',
             'icon'  => 'success',
         ];
         header('Location: index.php');

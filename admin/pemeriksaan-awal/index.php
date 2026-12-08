@@ -75,9 +75,14 @@ if ($keyword !== '') {
     $types = 'ssss';
 }
 
+// KARTU 1: MENUNGGU PEMERIKSAAN (SINKRON DENGAN TABEL DAFTAR PASIEN)
 $queryMenunggu = "
     SELECT COUNT(*) AS total
     FROM janji_temu jt
+    INNER JOIN pasien p
+        ON p.id = jt.pasien_id
+    INNER JOIN users u
+        ON u.id = p.user_id
     LEFT JOIN pemeriksaan_awal pa
         ON pa.janji_temu_id = jt.id
     WHERE LOWER(TRIM(COALESCE(jt.status, ''))) IN ('disetujui', 'menunggu_pemeriksaan')
@@ -87,17 +92,42 @@ $queryMenunggu = "
 $resultMenunggu = $conn->query($queryMenunggu);
 $totalMenunggu = (int) ($resultMenunggu->fetch_assoc()['total'] ?? 0);
 
+// SYARAT RIWAYAT AKTIF (PEMERIKSAAN AWAL SELESAI & BELUM DIPERIKSA DOKTER)
+$syaratRiwayatAktif = "
+    LOWER(TRIM(COALESCE(jt.status, ''))) IN ('disetujui', 'menunggu_pemeriksaan')
+    AND NOT EXISTS (
+        SELECT 1
+        FROM resep_obat ro
+        WHERE ro.janji_temu_id = jt.id
+    )
+";
+
+// KARTU 2: PEMERIKSAAN SELESAI (SINKRON DENGAN TABEL RIWAYAT PEMERIKSAAN)
 $querySelesai = "
     SELECT COUNT(*) AS total
-    FROM pemeriksaan_awal
+    FROM pemeriksaan_awal pa
+    INNER JOIN janji_temu jt
+        ON jt.id = pa.janji_temu_id
+    INNER JOIN pasien p
+        ON p.id = jt.pasien_id
+    INNER JOIN users u
+        ON u.id = p.user_id
+    WHERE {$syaratRiwayatAktif}
 ";
 $resultSelesai = $conn->query($querySelesai);
 $totalSelesai = (int) ($resultSelesai->fetch_assoc()['total'] ?? 0);
 
+// KARTU 3: PEMERIKSAAN HARI INI (DATA VALID)
 $queryHariIni = "
     SELECT COUNT(*) AS total
-    FROM pemeriksaan_awal
-    WHERE DATE(created_at) = CURDATE()
+    FROM pemeriksaan_awal pa
+    INNER JOIN janji_temu jt
+        ON jt.id = pa.janji_temu_id
+    INNER JOIN pasien p
+        ON p.id = jt.pasien_id
+    INNER JOIN users u
+        ON u.id = p.user_id
+    WHERE DATE(pa.created_at) = CURDATE()
 ";
 $resultHariIni = $conn->query($queryHariIni);
 $totalHariIni = (int) ($resultHariIni->fetch_assoc()['total'] ?? 0);
@@ -184,12 +214,7 @@ $sqlRiwayat = "
         ON s.id = d.spesialisasi_id
     LEFT JOIN users ua
         ON ua.id = pa.admin_id
-    WHERE LOWER(TRIM(COALESCE(jt.status, ''))) IN ('disetujui', 'menunggu_pemeriksaan')
-      AND NOT EXISTS (
-          SELECT 1
-          FROM resep_obat ro
-          WHERE ro.janji_temu_id = jt.id
-      )
+    WHERE {$syaratRiwayatAktif}
     ORDER BY pa.created_at DESC
     LIMIT 5
 ";

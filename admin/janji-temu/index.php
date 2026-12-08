@@ -73,66 +73,48 @@ if (!in_array($statusFilter, $allowedStatus, true)) {
     $statusFilter = '';
 }
 
-function hitungJanji(mysqli $conn, string $where = ''): int
-{
-    $sql = "SELECT COUNT(*) AS total FROM janji_temu";
-
-    if ($where !== '') {
-        $sql .= " WHERE " . $where;
-    }
-
-    $result = mysqli_query($conn, $sql);
-
-    if (!$result) {
-        return 0;
-    }
-
-    $data = mysqli_fetch_assoc($result);
-
-    return (int) ($data['total'] ?? 0);
-}
-
 $syaratAktifJanji = "(
     (
-        status IN ('menunggu', 'ditolak', 'dibatalkan')
-        OR (status = 'disetujui' AND tanggal_kunjungan > CURDATE())
+        j.status IN ('menunggu', 'ditolak', 'dibatalkan')
+        OR (j.status = 'disetujui' AND j.tanggal_kunjungan > CURDATE())
     )
     AND NOT EXISTS (
         SELECT 1
         FROM pemeriksaan_awal pa
-        WHERE pa.janji_temu_id = janji_temu.id
+        WHERE pa.janji_temu_id = j.id
     )
 )";
 
-$totalJanji = hitungJanji($conn, $syaratAktifJanji);
-$totalMenunggu = hitungJanji($conn, "status = 'menunggu'");
-$totalDisetujui = hitungJanji(
-    $conn,
-    "status = 'disetujui'
-     AND tanggal_kunjungan > CURDATE()
-     AND NOT EXISTS (
-         SELECT 1
-         FROM pemeriksaan_awal pa
-         WHERE pa.janji_temu_id = janji_temu.id
-     )"
-);
-$totalDitolak = hitungJanji($conn, "status = 'ditolak'");
-$totalDibatalkan = hitungJanji($conn, "status = 'dibatalkan'");
+// HITUNG STATISTIK DARI DATASET AKTIF YANG SAMA DENGAN TABEL
+$totalJanji = 0;
+$totalMenunggu = 0;
+$totalDisetujui = 0;
+$totalDitolakDibatalkan = 0;
+
+$sqlStatistik = "
+    SELECT
+        COUNT(*) AS total_semua,
+        COALESCE(SUM(CASE WHEN j.status = 'menunggu' THEN 1 ELSE 0 END), 0) AS total_menunggu,
+        COALESCE(SUM(CASE WHEN j.status = 'disetujui' THEN 1 ELSE 0 END), 0) AS total_disetujui,
+        COALESCE(SUM(CASE WHEN j.status IN ('ditolak', 'dibatalkan') THEN 1 ELSE 0 END), 0) AS total_ditolak_dibatalkan
+    FROM janji_temu j
+    INNER JOIN pasien p ON j.pasien_id = p.id
+    INNER JOIN users u ON p.user_id = u.id
+    INNER JOIN dokter d ON j.dokter_id = d.id
+    INNER JOIN jadwal_dokter jd ON j.jadwal_id = jd.id
+    WHERE {$syaratAktifJanji}
+";
+
+$resStatistik = mysqli_query($conn, $sqlStatistik);
+if ($resStatistik && ($rowStat = mysqli_fetch_assoc($resStatistik))) {
+    $totalJanji = (int) ($rowStat['total_semua'] ?? 0);
+    $totalMenunggu = (int) ($rowStat['total_menunggu'] ?? 0);
+    $totalDisetujui = (int) ($rowStat['total_disetujui'] ?? 0);
+    $totalDitolakDibatalkan = (int) ($rowStat['total_ditolak_dibatalkan'] ?? 0);
+}
 
 // QUERY DATA JANJI TEMU
-$where = [
-    "(
-        (
-            j.status IN ('menunggu', 'ditolak', 'dibatalkan')
-            OR (j.status = 'disetujui' AND j.tanggal_kunjungan > CURDATE())
-        )
-        AND NOT EXISTS (
-            SELECT 1
-            FROM pemeriksaan_awal pa
-            WHERE pa.janji_temu_id = j.id
-        )
-    )",
-];
+$where = [$syaratAktifJanji];
 $params = [];
 $types = '';
 
@@ -317,7 +299,7 @@ $statusLabelMap = [
                             <i class="bi bi-x-circle-fill"></i>
                         </div>
                     </div>
-                    <div class="stat-number"><?= number_format($totalDitolak + $totalDibatalkan, 0, ',', '.'); ?></div>
+                    <div class="stat-number"><?= number_format($totalDitolakDibatalkan, 0, ',', '.'); ?></div>
                     <div class="stat-name">Ditolak / Dibatalkan</div>
                 </div>
             </div>
