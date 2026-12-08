@@ -12,7 +12,7 @@ $loginSukses = (string) ($_SESSION['login_sukses'] ?? '');
 unset($_SESSION['login_sukses']);
 
 $pageTitle  = 'Dashboard Pasien';
-$breadcrumb = 'Ringkasan jadwal kunjungan, riwayat pemeriksaan, dan status pelayanan Anda.';
+$breadcrumb = 'Ringkasan jadwal kunjungan dan status pelayanan Anda.';
 $activeMenu = 'dashboard';
 
 $namaPasien     = (string) ($_SESSION['nama'] ?? 'Pasien');
@@ -20,7 +20,6 @@ $pasienId       = 0;
 $totalJanji     = 0;
 $totalAktif     = 0;
 $totalSelesai   = 0;
-$totalRiwayat   = 0;
 $jadwalTerdekat = null;
 $daftarJanji    = [];
 
@@ -106,26 +105,6 @@ if ($conn instanceof mysqli && $userId > 0) {
                 $totalSelesai = (int) ($rowStats['total_selesai'] ?? 0);
             }
             mysqli_stmt_close($stmtStats);
-        }
-
-        $cekTabelPeriksa = mysqli_query($conn, "SHOW TABLES LIKE 'pemeriksaan_awal'");
-        if ($cekTabelPeriksa && mysqli_num_rows($cekTabelPeriksa) > 0) {
-            $stmtPeriksa = mysqli_prepare(
-                $conn,
-                "SELECT COUNT(*) AS total_riwayat
-                 FROM pemeriksaan_awal pa
-                 INNER JOIN janji_temu jt ON pa.janji_temu_id = jt.id
-                 WHERE jt.pasien_id = ?"
-            );
-            if ($stmtPeriksa) {
-                mysqli_stmt_bind_param($stmtPeriksa, "i", $pasienId);
-                mysqli_stmt_execute($stmtPeriksa);
-                $resPeriksa = mysqli_stmt_get_result($stmtPeriksa);
-                if ($resPeriksa && ($rowPeriksa = mysqli_fetch_assoc($resPeriksa))) {
-                    $totalRiwayat = (int) ($rowPeriksa['total_riwayat'] ?? 0);
-                }
-                mysqli_stmt_close($stmtPeriksa);
-            }
         }
 
         $kolomDokter = ambilKolomTabel($conn, 'dokter');
@@ -246,7 +225,7 @@ require_once __DIR__ . '/../layouts/sidebar.php';
                     Halo, <?= htmlspecialchars($namaPasien, ENT_QUOTES, 'UTF-8'); ?>!
                 </h3>
                 <p>
-                    Kelola janji temu dokter, cek jadwal praktik, dan pantau riwayat pemeriksaan Anda di Sehat Medika.
+                    Kelola janji temu dokter, cek jadwal praktik, dan pantau status kunjungan Anda di Sehat Medika.
                 </p>
             </div>
             <div class="welcome-icon">
@@ -258,7 +237,7 @@ require_once __DIR__ . '/../layouts/sidebar.php';
         <h5 class="section-title">Ringkasan Layanan Anda</h5>
 
         <div class="row g-3 g-lg-4 mb-4">
-            <div class="col-6 col-xl-3 fade-up">
+            <div class="col-12 col-md-4 fade-up">
                 <div class="stat-card h-100">
                     <div class="stat-top">
                         <div class="stat-icon blue">
@@ -271,7 +250,7 @@ require_once __DIR__ . '/../layouts/sidebar.php';
                 </div>
             </div>
 
-            <div class="col-6 col-xl-3 fade-up">
+            <div class="col-12 col-md-4 fade-up">
                 <div class="stat-card h-100">
                     <div class="stat-top">
                         <div class="stat-icon orange">
@@ -284,7 +263,7 @@ require_once __DIR__ . '/../layouts/sidebar.php';
                 </div>
             </div>
 
-            <div class="col-6 col-xl-3 fade-up">
+            <div class="col-12 col-md-4 fade-up">
                 <div class="stat-card h-100">
                     <div class="stat-top">
                         <div class="stat-icon green">
@@ -294,19 +273,6 @@ require_once __DIR__ . '/../layouts/sidebar.php';
                     </div>
                     <div class="stat-number" data-target="<?= (int) $totalSelesai; ?>">0</div>
                     <div class="stat-name">Kunjungan Selesai</div>
-                </div>
-            </div>
-
-            <div class="col-6 col-xl-3 fade-up">
-                <div class="stat-card h-100">
-                    <div class="stat-top">
-                        <div class="stat-icon purple">
-                            <i class="bi bi-clipboard2-pulse-fill"></i>
-                        </div>
-                        <span class="stat-label">Riwayat</span>
-                    </div>
-                    <div class="stat-number" data-target="<?= (int) $totalRiwayat; ?>">0</div>
-                    <div class="stat-name">Riwayat Pemeriksaan</div>
                 </div>
             </div>
         </div>
