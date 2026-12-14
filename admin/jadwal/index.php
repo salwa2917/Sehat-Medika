@@ -119,25 +119,6 @@ function hitungJadwal(mysqli $conn, string $query): int
 $totalJadwal = hitungJadwal($conn, "SELECT COUNT(*) AS total FROM jadwal_dokter");
 $totalTersedia = hitungJadwal($conn, "SELECT COUNT(*) AS total FROM jadwal_dokter WHERE status = 'tersedia'");
 $totalTidakTersedia = hitungJadwal($conn, "SELECT COUNT(*) AS total FROM jadwal_dokter WHERE status = 'tidak_tersedia'");
-
-// NOTIFIKASI BELUM DIBACA
-$userId = (int) ($_SESSION['user_id'] ?? 0);
-$totalNotifikasi = 0;
-
-$stmtNotif = mysqli_prepare(
-    $conn,
-    "SELECT COUNT(*) AS total
-     FROM notifikasi
-     WHERE user_id = ? AND status = 'belum_dibaca'"
-);
-
-if ($stmtNotif) {
-    mysqli_stmt_bind_param($stmtNotif, "i", $userId);
-    mysqli_stmt_execute($stmtNotif);
-    $dataNotif = mysqli_fetch_assoc(mysqli_stmt_get_result($stmtNotif));
-    $totalNotifikasi = (int) ($dataNotif['total'] ?? 0);
-    mysqli_stmt_close($stmtNotif);
-}
 ?>
 
 <?php require_once __DIR__ . '/../../layouts/header.php'; ?>
@@ -156,12 +137,12 @@ if ($stmtNotif) {
             <div>
                 <span class="heading-label">MANAJEMEN DATA</span>
                 <h2>Jadwal Dokter</h2>
-                <p>Kelola jadwal praktik dokter dan pantau sisa kuota per tanggal kunjungan.</p>
+                <p>Pengelolaan jadwal praktik dokter dan pemantauan sisa kuota per tanggal berdasarkan kunjungan.</p>
             </div>
 
             <a href="create.php" class="btn-primary-custom">
                 <i class="bi bi-plus-lg"></i>
-                Tambah Jadwal
+                Tambah Jadwal Dokter
             </a>
         </div>
 
@@ -368,9 +349,9 @@ if ($stmtNotif) {
                                         <h6>Data jadwal dokter belum tersedia</h6>
                                         <p>
                                             <?php if ($keyword !== ''): ?>
-                                                Tidak ada jadwal dokter yang cocok dengan pencarian kamu.
+                                                Tidak ada jadwal dokter yang sesuai dengan kata kunci pencarian.
                                             <?php else: ?>
-                                                Belum ada data jadwal dokter yang terdaftar.
+                                                Belum ada jadwal praktik dokter yang ditambahkan.
                                             <?php endif; ?>
                                         </p>
 

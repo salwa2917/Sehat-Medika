@@ -110,24 +110,6 @@ if (!$result) {
 
 $jumlahTampil = mysqli_num_rows($result);
 
-$userId = (int) ($_SESSION['user_id'] ?? 0);
-$totalNotifikasi = 0;
-
-$stmtNotif = mysqli_prepare(
-    $conn,
-    "SELECT COUNT(*) AS total
-     FROM notifikasi
-     WHERE user_id = ? AND status = 'belum_dibaca'"
-);
-
-if ($stmtNotif) {
-    mysqli_stmt_bind_param($stmtNotif, "i", $userId);
-    mysqli_stmt_execute($stmtNotif);
-    $dataNotif = mysqli_fetch_assoc(mysqli_stmt_get_result($stmtNotif));
-    $totalNotifikasi = (int) ($dataNotif['total'] ?? 0);
-    mysqli_stmt_close($stmtNotif);
-}
-
 require_once __DIR__ . '/../../layouts/header.php';
 require_once __DIR__ . '/../../layouts/sidebar.php';
 ?>
@@ -144,7 +126,7 @@ require_once __DIR__ . '/../../layouts/sidebar.php';
             <div>
                 <span class="heading-label">MANAJEMEN DATA</span>
                 <h2>Data Dokter</h2>
-                <p>Kelola informasi dokter dan akun login di Sehat Medika.</p>
+                <p>Pengelolaan profil dan akun dokter di Sehat Medika.</p>
             </div>
 
             <a href="create.php" class="btn-primary-custom">
@@ -198,7 +180,7 @@ require_once __DIR__ . '/../../layouts/sidebar.php';
             <div class="content-card-header">
                 <div>
                     <h5>Daftar Dokter</h5>
-                    <p>Informasi dokter, email akun, dan bidang spesialisasi di klinik.</p>
+                    <p>Informasi data dokter dan bidang spesialisasi di klinik.</p>
                 </div>
 
                 <span class="data-count">

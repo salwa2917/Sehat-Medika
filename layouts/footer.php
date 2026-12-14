@@ -12,6 +12,15 @@
 <!-- Modal Hapus JS -->
 <script src="<?= htmlspecialchars(rtrim((string) BASE_URL, '/')); ?>/assets/js/modal-hapus.js"></script>
 
+<!-- JAVASCRIPT TAMBAHAN -->
+<?php if (!empty($extraJs)): ?>
+    <?php foreach ((array) $extraJs as $jsItem): ?>
+        <?php if (!empty($jsItem)): ?>
+            <script src="<?= htmlspecialchars((string) $jsItem); ?>"></script>
+        <?php endif; ?>
+    <?php endforeach; ?>
+<?php endif; ?>
+
 <!-- KONFIRMASI LOGOUT -->
 <script>
 document.addEventListener('DOMContentLoaded', function () {
@@ -76,11 +85,6 @@ document.addEventListener('DOMContentLoaded', function () {
     });
 });
 </script>
-<?php endif; ?>
-
-<!-- JAVASCRIPT TAMBAHAN -->
-<?php if (!empty($extraJs)): ?>
-    <script src="<?= htmlspecialchars($extraJs); ?>"></script>
 <?php endif; ?>
 
 </div>

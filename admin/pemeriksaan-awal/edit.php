@@ -338,13 +338,6 @@ $bukaFormAlergi = !empty($itemAlergiInput);
                     <h2>Edit Pemeriksaan Awal</h2>
                     <p>Perbarui tanda vital, riwayat alergi obat, dan catatan pemeriksaan awal pasien.</p>
                 </div>
-
-                <div class="d-flex gap-2 flex-wrap">
-                    <a href="show.php?id=<?= (int) $janjiTemuId; ?>" class="btn-outline-custom">
-                        <i class="bi bi-eye"></i>
-                        Detail
-                    </a>
-                </div>
             </div>
 
             <div class="row g-4">

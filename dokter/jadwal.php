@@ -124,24 +124,6 @@ if ($dokterId > 0) {
 }
 
 $jumlahTampil = count($jadwalList);
-
-// NOTIFIKASI BELUM DIBACA
-$userId = (int) ($_SESSION['user_id'] ?? 0);
-$totalNotifikasi = 0;
-
-$stmtNotif = mysqli_prepare(
-    $conn,
-    "SELECT COUNT(*) AS total
-     FROM notifikasi
-     WHERE user_id = ? AND status = 'belum_dibaca'"
-);
-if ($stmtNotif) {
-    mysqli_stmt_bind_param($stmtNotif, "i", $userId);
-    mysqli_stmt_execute($stmtNotif);
-    $dataNotif = mysqli_fetch_assoc(mysqli_stmt_get_result($stmtNotif));
-    $totalNotifikasi = (int) ($dataNotif['total'] ?? 0);
-    mysqli_stmt_close($stmtNotif);
-}
 ?>
 
 <?php require_once __DIR__ . '/../layouts/header.php'; ?>

@@ -13,6 +13,8 @@ if (empty($_SESSION['csrf_pasien'])) {
     $_SESSION['csrf_pasien'] = bin2hex(random_bytes(32));
 }
 
+$uploadDir = __DIR__ . '/../../storage/uploads/pasien/';
+
 // PROSES HAPUS JIKA REQUEST POST
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $token = $_POST['csrf_token'] ?? '';
@@ -37,7 +39,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
     $stmt = mysqli_prepare(
         $conn,
-        "SELECT p.id, p.user_id
+        "SELECT p.id, p.user_id, p.foto
          FROM pasien p
          WHERE p.id = ?"
     );
@@ -83,6 +85,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         mysqli_stmt_close($hapus);
 
         mysqli_commit($conn);
+
+        $fotoHapus = trim((string) ($pasien['foto'] ?? ''));
+        if ($fotoHapus !== '' && !preg_match('#^https?://#i', $fotoHapus)) {
+            $pathFoto = $uploadDir . basename($fotoHapus);
+            if (is_file($pathFoto)) {
+                @unlink($pathFoto);
+            }
+        }
+
         $_SESSION['csrf_pasien'] = bin2hex(random_bytes(32));
 
         $_SESSION['swal'] = [
@@ -122,9 +133,9 @@ if (basename($_SERVER['PHP_SELF']) === 'hapus.php') {
                     <i class="bi bi-trash3"></i>
                 </div>
 
-                <h5 class="fw-bold mb-1" id="modalHapusPasienLabel">Hapus Data Pasien?</h5>
+                <h5 class="fw-bold mb-1" id="modalHapusPasienLabel">Hapus Data Pasien</h5>
                 <p class="text-muted small mb-4">
-                    Apakah kamu yakin ingin menghapus data pasien berikut?
+                    Apakah Anda yakin ingin menghapus data pasien berikut?
                 </p>
 
                 <div class="detail-item text-start mb-3">

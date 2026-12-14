@@ -3,6 +3,7 @@ require_once __DIR__ . '/../../config/app.php';
 require_once __DIR__ . '/../../config/auth.php';
 
 $conn = $GLOBALS['conn'];
+$baseUrl = defined('BASE_URL') ? rtrim((string) BASE_URL, '/') : '';
 wajibRole('admin');
 
 if (session_status() === PHP_SESSION_NONE) {
@@ -13,7 +14,6 @@ if (empty($_SESSION['csrf_pasien'])) {
     $_SESSION['csrf_pasien'] = bin2hex(random_bytes(32));
 }
 
-// Konversi query ?pesan=... lama (jika ada) ke $_SESSION['swal']
 $pesan = $_GET['pesan'] ?? '';
 $daftarPesan = [
     'ditambah' => [
@@ -54,80 +54,80 @@ if ($pesan !== '' && isset($daftarPesan[$pesan])) {
     exit;
 }
 
-// PENGATURAN HALAMAN
-$activeMenu = 'pasien';
+function hitungPasien(mysqli $conn, string $where = ''): int
+{
+    $query = "SELECT COUNT(*) AS total FROM pasien";
+    if ($where !== '') {
+        $query .= " WHERE " . $where;
+    }
 
-// PENCARIAN PASIEN
+    $result = mysqli_query($conn, $query);
+    if (!$result) {
+        return 0;
+    }
+
+    $data = mysqli_fetch_assoc($result);
+    return (int) ($data['total'] ?? 0);
+}
+
+$activeMenu = 'pasien';
 $keyword = trim($_GET['keyword'] ?? '');
 
+$where = '';
+$params = [];
+$types = '';
+
 if ($keyword !== '') {
-    $sql = "SELECT
-                p.id,
-                p.nik,
-                p.no_hp,
-                p.jenis_kelamin,
-                p.tanggal_lahir,
-                p.alamat,
-                u.nama,
-                u.email
-            FROM pasien p
-            INNER JOIN users u ON p.user_id = u.id
-            WHERE u.nama LIKE ?
-               OR u.email LIKE ?
-               OR p.nik LIKE ?
-            ORDER BY p.id DESC";
-
-    $stmt = mysqli_prepare($conn, $sql);
+    $where = "WHERE u.nama LIKE ?
+              OR u.email LIKE ?
+              OR p.nik LIKE ?
+              OR p.no_hp LIKE ?
+              OR p.jenis_kelamin LIKE ?
+              OR p.alamat LIKE ?";
     $cari = "%{$keyword}%";
-    mysqli_stmt_bind_param($stmt, "sss", $cari, $cari, $cari);
-    mysqli_stmt_execute($stmt);
-    $result = mysqli_stmt_get_result($stmt);
-} else {
-    $sql = "SELECT
-                p.id,
-                p.nik,
-                p.no_hp,
-                p.jenis_kelamin,
-                p.tanggal_lahir,
-                p.alamat,
-                u.nama,
-                u.email
-            FROM pasien p
-            INNER JOIN users u ON p.user_id = u.id
-            ORDER BY p.id DESC";
-
-    $result = mysqli_query($conn, $sql);
+    $params = [$cari, $cari, $cari, $cari, $cari, $cari];
+    $types = 'ssssss';
 }
 
-$jumlahTampil = $result ? mysqli_num_rows($result) : 0;
+$totalPasien = hitungPasien($conn);
+$totalLaki = hitungPasien($conn, "jenis_kelamin = 'Laki-laki'");
+$totalPerempuan = hitungPasien($conn, "jenis_kelamin = 'Perempuan'");
 
-// TOTAL PASIEN TERDAFTAR
-$queryTotal = mysqli_query($conn, "SELECT COUNT(*) AS total FROM pasien");
-$dataTotal = $queryTotal ? mysqli_fetch_assoc($queryTotal) : [];
-$totalPasien = (int) ($dataTotal['total'] ?? 0);
+$sql = "SELECT
+            p.id,
+            p.nik,
+            p.no_hp,
+            p.jenis_kelamin,
+            p.tanggal_lahir,
+            p.alamat,
+            p.foto,
+            u.nama,
+            u.email
+        FROM pasien p
+        INNER JOIN users u ON p.user_id = u.id
+        $where
+        ORDER BY p.id DESC";
 
-// NOTIFIKASI BELUM DIBACA
-$userId = (int) ($_SESSION['user_id'] ?? 0);
-$totalNotifikasi = 0;
-
-$stmtNotif = mysqli_prepare(
-    $conn,
-    "SELECT COUNT(*) AS total
-     FROM notifikasi
-     WHERE user_id = ? AND status = 'belum_dibaca'"
-);
-
-if ($stmtNotif) {
-    mysqli_stmt_bind_param($stmtNotif, "i", $userId);
-    mysqli_stmt_execute($stmtNotif);
-    $dataNotif = mysqli_fetch_assoc(mysqli_stmt_get_result($stmtNotif));
-    $totalNotifikasi = (int) ($dataNotif['total'] ?? 0);
-    mysqli_stmt_close($stmtNotif);
+$stmt = mysqli_prepare($conn, $sql);
+if (!$stmt) {
+    die('Gagal menyiapkan query data pasien: ' . mysqli_error($conn));
 }
+
+if (!empty($params)) {
+    mysqli_stmt_bind_param($stmt, $types, ...$params);
+}
+
+mysqli_stmt_execute($stmt);
+$result = mysqli_stmt_get_result($stmt);
+if (!$result) {
+    die('Gagal mengambil data pasien: ' . mysqli_error($conn));
+}
+
+$jumlahTampil = mysqli_num_rows($result);
+
+require_once __DIR__ . '/../../layouts/header.php';
+require_once __DIR__ . '/../../layouts/sidebar.php';
 ?>
-
-<?php require_once __DIR__ . '/../../layouts/header.php'; ?>
-<?php require_once __DIR__ . '/../../layouts/sidebar.php'; ?>
 
 <div class="sidebar-overlay" id="overlay"></div>
 
@@ -137,12 +137,11 @@ if ($stmtNotif) {
 
     <section class="page-content">
 
-        <!-- PAGE HEADER -->
         <div class="page-heading fade-up">
             <div>
-                <span class="heading-label">MANAJEMEN PASIEN</span>
+                <span class="heading-label">MANAJEMEN DATA</span>
                 <h2>Data Pasien</h2>
-                <p>Kelola dan pantau informasi pasien yang terdaftar di Klinik Sehat Medika.</p>
+                <p>Kelola data pasien yang terdaftar di Sehat Medika.</p>
             </div>
 
             <a href="create.php" class="btn-primary-custom">
@@ -151,46 +150,67 @@ if ($stmtNotif) {
             </a>
         </div>
 
-        <!-- STATISTIC -->
-        <div class="summary-card fade-up">
-            <div class="summary-icon">
-                <i class="bi bi-people-fill"></i>
+        <div class="row g-3 mb-4">
+
+            <div class="col-md-4 fade-up">
+                <div class="stat-card">
+                    <div class="stat-top">
+                        <div class="stat-icon blue">
+                            <i class="bi bi-people-fill"></i>
+                        </div>
+                    </div>
+                    <div class="stat-number"><?= number_format($totalPasien, 0, ',', '.'); ?></div>
+                    <div class="stat-name">Total Pasien</div>
+                </div>
             </div>
 
-            <div class="summary-info">
-                <span>Total Pasien Terdaftar</span>
-                <h3><?= number_format($totalPasien, 0, ',', '.'); ?></h3>
-                <small>Jumlah seluruh pasien aktif di sistem</small>
+            <div class="col-md-4 fade-up">
+                <div class="stat-card">
+                    <div class="stat-top">
+                        <div class="stat-icon purple">
+                            <i class="bi bi-gender-male"></i>
+                        </div>
+                    </div>
+                    <div class="stat-number"><?= number_format($totalLaki, 0, ',', '.'); ?></div>
+                    <div class="stat-name">Pasien Laki-laki</div>
+                </div>
             </div>
 
-            <div class="summary-decoration">
-                <i class="bi bi-person-heart"></i>
+            <div class="col-md-4 fade-up">
+                <div class="stat-card">
+                    <div class="stat-top">
+                        <div class="stat-icon green">
+                            <i class="bi bi-gender-female"></i>
+                        </div>
+                    </div>
+                    <div class="stat-number"><?= number_format($totalPerempuan, 0, ',', '.'); ?></div>
+                    <div class="stat-name">Pasien Perempuan</div>
+                </div>
             </div>
+
         </div>
 
-        <!-- PATIENT TABLE -->
         <div class="content-card fade-up">
 
             <div class="content-card-header">
                 <div>
                     <h5>Daftar Pasien</h5>
-                    <p>Informasi seluruh pasien yang terdaftar.</p>
+                    <p>Rekap data pasien yang sudah masuk ke klinik.</p>
                 </div>
 
                 <span class="data-count">
-                    <?= $jumlahTampil; ?> Data
+                    <?= number_format($jumlahTampil, 0, ',', '.'); ?> Data
                 </span>
             </div>
 
-            <!-- SEARCH -->
-            <form action="" method="GET" class="search-form">
+            <form method="GET" class="search-form">
                 <div class="search-box">
                     <i class="bi bi-search"></i>
 
                     <input
                         type="text"
                         name="keyword"
-                        placeholder="Cari nama, email, atau NIK pasien..."
+                        placeholder="Cari nama, email, NIK, nomor HP, jenis kelamin, atau alamat..."
                         value="<?= htmlspecialchars($keyword); ?>"
                     >
 
@@ -202,29 +222,51 @@ if ($stmtNotif) {
                 </div>
 
                 <button type="submit" class="btn-search">
+                    <i class="bi bi-search me-1"></i>
                     Cari
                 </button>
             </form>
 
-            <!-- TABLE -->
             <div class="table-responsive">
                 <table class="table patient-table align-middle">
+
                     <thead>
                         <tr>
-                            <th>No</th>
-                            <th>Nama Pasien</th>
+                            <th width="6%">No</th>
+                            <th>Pasien</th>
+                            <th>Email</th>
                             <th>NIK</th>
-                            <th>Nomor HP</th>
                             <th>Jenis Kelamin</th>
+                            <th>Nomor HP</th>
                             <th>Tanggal Lahir</th>
-                            <th class="text-center">Aksi</th>
+                            <th width="16%" class="text-center">Aksi</th>
                         </tr>
                     </thead>
 
                     <tbody>
-                        <?php if ($result && $jumlahTampil > 0): ?>
+
+                        <?php if ($jumlahTampil > 0): ?>
+
                             <?php $no = 1; ?>
+
                             <?php while ($pasien = mysqli_fetch_assoc($result)): ?>
+                                <?php
+                                $fotoRaw = trim((string) ($pasien['foto'] ?? ''));
+                                $fotoRowUrl = '';
+                                if ($fotoRaw !== '') {
+                                    if (preg_match('#^https?://#i', $fotoRaw)) {
+                                        $fotoRowUrl = $fotoRaw;
+                                    } else {
+                                        $cleanFoto = ltrim($fotoRaw, '/');
+                                        if (strpos($cleanFoto, 'storage/uploads/pasien/') === 0) {
+                                            $fotoRowUrl = $baseUrl . '/' . $cleanFoto;
+                                        } else {
+                                            $fotoRowUrl = $baseUrl . '/storage/uploads/pasien/' . rawurlencode(basename($cleanFoto));
+                                        }
+                                    }
+                                }
+                                ?>
+
                                 <tr>
                                     <td>
                                         <span class="number-cell"><?= $no++; ?></span>
@@ -232,40 +274,65 @@ if ($stmtNotif) {
 
                                     <td>
                                         <div class="patient-name">
-                                            <div class="patient-avatar">
-                                                <i class="bi bi-person-fill"></i>
+                                            <div class="patient-avatar p-0 overflow-hidden d-flex align-items-center justify-content-center">
+                                                <?php if ($fotoRowUrl !== ''): ?>
+                                                    <img
+                                                        src="<?= htmlspecialchars($fotoRowUrl); ?>"
+                                                        alt="Foto <?= htmlspecialchars($pasien['nama']); ?>"
+                                                        style="width:100%;height:100%;object-fit:cover;"
+                                                        onerror="this.classList.add('d-none'); this.nextElementSibling.classList.remove('d-none');"
+                                                    >
+                                                    <i class="bi bi-person-fill d-none"></i>
+                                                <?php else: ?>
+                                                    <i class="bi bi-person-fill"></i>
+                                                <?php endif; ?>
                                             </div>
 
                                             <div>
                                                 <strong><?= htmlspecialchars($pasien['nama']); ?></strong>
-                                                <span><?= htmlspecialchars($pasien['email']); ?></span>
+                                                <span>ID: <?= (int) $pasien['id']; ?></span>
                                             </div>
                                         </div>
                                     </td>
 
-                                    <td><?= htmlspecialchars($pasien['nik'] ?: '-'); ?></td>
-                                    <td><?= htmlspecialchars($pasien['no_hp'] ?: '-'); ?></td>
+                                    <td>
+                                        <?= !empty($pasien['email'])
+                                            ? htmlspecialchars($pasien['email'])
+                                            : '<span class="text-muted">-</span>'; ?>
+                                    </td>
 
                                     <td>
-                                        <?php if ($pasien['jenis_kelamin'] === 'Laki-laki'): ?>
+                                        <?= !empty($pasien['nik'])
+                                            ? htmlspecialchars($pasien['nik'])
+                                            : '<span class="text-muted">-</span>'; ?>
+                                    </td>
+
+                                    <td>
+                                        <?php if (($pasien['jenis_kelamin'] ?? '') === 'Laki-laki'): ?>
                                             <span class="gender-badge male">
                                                 <i class="bi bi-gender-male"></i>
                                                 Laki-laki
                                             </span>
-                                        <?php elseif ($pasien['jenis_kelamin'] === 'Perempuan'): ?>
+                                        <?php elseif (($pasien['jenis_kelamin'] ?? '') === 'Perempuan'): ?>
                                             <span class="gender-badge female">
                                                 <i class="bi bi-gender-female"></i>
                                                 Perempuan
                                             </span>
                                         <?php else: ?>
-                                            -
+                                            <span class="text-muted">-</span>
                                         <?php endif; ?>
+                                    </td>
+
+                                    <td>
+                                        <?= !empty($pasien['no_hp'])
+                                            ? htmlspecialchars($pasien['no_hp'])
+                                            : '<span class="text-muted">-</span>'; ?>
                                     </td>
 
                                     <td>
                                         <?= !empty($pasien['tanggal_lahir'])
                                             ? date('d-m-Y', strtotime($pasien['tanggal_lahir']))
-                                            : '-'; ?>
+                                            : '<span class="text-muted">-</span>'; ?>
                                     </td>
 
                                     <td>
@@ -273,7 +340,7 @@ if ($stmtNotif) {
                                             <a
                                                 href="show.php?id=<?= (int) $pasien['id']; ?>"
                                                 class="action-btn detail-btn"
-                                                title="Lihat Detail"
+                                                title="Detail"
                                             >
                                                 <i class="bi bi-eye"></i>
                                             </a>
@@ -281,7 +348,7 @@ if ($stmtNotif) {
                                             <a
                                                 href="edit.php?id=<?= (int) $pasien['id']; ?>"
                                                 class="action-btn edit-btn"
-                                                title="Edit Data"
+                                                title="Edit"
                                             >
                                                 <i class="bi bi-pencil-square"></i>
                                             </a>
@@ -289,7 +356,7 @@ if ($stmtNotif) {
                                             <button
                                                 type="button"
                                                 class="action-btn delete-btn border-0"
-                                                title="Hapus Data"
+                                                title="Hapus"
                                                 data-bs-toggle="modal"
                                                 data-bs-target="#modalHapusPasien"
                                                 data-id="<?= (int) $pasien['id']; ?>"
@@ -301,25 +368,32 @@ if ($stmtNotif) {
                                         </div>
                                     </td>
                                 </tr>
+
                             <?php endwhile; ?>
+
                         <?php else: ?>
+
                             <tr>
-                                <td colspan="7">
+                                <td colspan="8">
                                     <div class="empty-state">
                                         <div class="empty-icon">
                                             <i class="bi bi-people"></i>
                                         </div>
 
-                                        <h6>Data Pasien Tidak Ditemukan</h6>
+                                        <h6>Data pasien belum tersedia</h6>
                                         <p>
                                             <?php if ($keyword !== ''): ?>
-                                                Tidak ada pasien yang cocok dengan pencarian kamu.
+                                                Tidak ada data pasien yang cocok dengan pencarian kamu.
                                             <?php else: ?>
-                                                Belum ada pasien yang terdaftar.
+                                                Silakan tambahkan data pasien baru.
                                             <?php endif; ?>
                                         </p>
 
-                                        <?php if ($keyword === ''): ?>
+                                        <?php if ($keyword !== ''): ?>
+                                            <a href="index.php" class="btn-outline-custom">
+                                                Reset Pencarian
+                                            </a>
+                                        <?php else: ?>
                                             <a href="create.php" class="btn-primary-custom">
                                                 <i class="bi bi-plus-lg"></i>
                                                 Tambah Pasien
@@ -328,14 +402,24 @@ if ($stmtNotif) {
                                     </div>
                                 </td>
                             </tr>
+
                         <?php endif; ?>
+
                     </tbody>
                 </table>
             </div>
 
             <div class="table-footer">
-                <span>Menampilkan <?= $jumlahTampil; ?> data pasien</span>
-                <span>Sehat Medika &copy; <?= date('Y'); ?></span>
+                <span>Menampilkan <?= $jumlahTampil; ?> dari <?= number_format($totalPasien, 0, ',', '.'); ?> data pasien</span>
+
+                <?php if ($keyword !== ''): ?>
+                    <a href="index.php" class="btn-outline-custom py-1 px-2">
+                        <i class="bi bi-x-circle me-1"></i>
+                        Hapus Pencarian
+                    </a>
+                <?php else: ?>
+                    <span>Sehat Medika &copy; <?= date('Y'); ?></span>
+                <?php endif; ?>
             </div>
 
         </div>
@@ -344,5 +428,10 @@ if ($stmtNotif) {
 
 </main>
 
-<?php require_once __DIR__ . '/hapus.php'; ?>
-<?php require_once __DIR__ . '/../../layouts/footer.php'; ?>
+<?php
+if ($stmt instanceof mysqli_stmt) {
+    mysqli_stmt_close($stmt);
+}
+require_once __DIR__ . '/hapus.php';
+require_once __DIR__ . '/../../layouts/footer.php';
+?>

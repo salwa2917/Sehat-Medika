@@ -58,23 +58,6 @@ if ($querySpesialisasi) {
     }
 }
 
-$userId = (int) ($_SESSION['user_id'] ?? 0);
-$totalNotifikasi = 0;
-
-$stmtNotif = mysqli_prepare(
-    $conn,
-    "SELECT COUNT(*) AS total
-     FROM notifikasi
-     WHERE user_id = ? AND status = 'belum_dibaca'"
-);
-if ($stmtNotif) {
-    mysqli_stmt_bind_param($stmtNotif, "i", $userId);
-    mysqli_stmt_execute($stmtNotif);
-    $dataNotif = mysqli_fetch_assoc(mysqli_stmt_get_result($stmtNotif));
-    $totalNotifikasi = (int) ($dataNotif['total'] ?? 0);
-    mysqli_stmt_close($stmtNotif);
-}
-
 $error = '';
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
@@ -93,8 +76,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $error = 'Nama dokter wajib diisi.';
     } elseif ($email === '' || !filter_var($email, FILTER_VALIDATE_EMAIL)) {
         $error = 'Email dokter wajib diisi dengan format yang valid.';
-    } elseif ($password !== '' && strlen($password) < 6) {
-        $error = 'Password baru minimal 6 karakter.';
+    } elseif ($password !== '' && strlen($password) < 8) {
+        $error = 'Password baru minimal 8 karakter.';
     } elseif ($jenis_kelamin !== '' && !in_array($jenis_kelamin, ['Laki-laki', 'Perempuan'], true)) {
         $error = 'Jenis kelamin tidak valid.';
     } elseif ($spesialisasi_id !== null && $spesialisasi_id !== false && $spesialisasi_id < 1) {
@@ -268,7 +251,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
     if ($error !== '') {
         $_SESSION['swal'] = [
-            'title'       => 'Gagal Memperbarui',
+            'title'       => 'Gagal Memperbarui Data Dokter',
             'text'        => $error,
             'icon'        => 'error',
             'confirmText' => 'Coba Lagi',
@@ -304,8 +287,8 @@ require_once __DIR__ . '/../../layouts/sidebar.php';
                 </a>
 
                 <span class="heading-label d-block">MANAJEMEN DATA</span>
-                <h2>Edit Dokter</h2>
-                <p>Perbarui data profil, spesialisasi, akun login, dan status dokter.</p>
+                <h2>Edit Data Dokter</h2>
+                <p>Perbarui data dokter Sehat Medika.</p>
             </div>
         </div>
 
@@ -315,7 +298,7 @@ require_once __DIR__ . '/../../layouts/sidebar.php';
                 <div class="form-section">
                     <div class="form-section-title">
                         <i class="bi bi-person-badge"></i>
-                        <h6>Informasi Dokter &amp; Akun Login</h6>
+                        <h6>Data Dokter</h6>
                     </div>
 
                     <div class="row g-3">
@@ -331,7 +314,7 @@ require_once __DIR__ . '/../../layouts/sidebar.php';
                         </div>
 
                         <div class="col-md-6">
-                            <label class="form-label d-block">Jenis Kelamin</label>
+                            <label class="form-label d-block">Jenis Kelamin<span class="text-danger">*</span></label>
                             <?php $jkDipilih = $dokter['jenis_kelamin'] ?? ''; ?>
                             <div class="jk-radio-group">
                                 <label class="jk-radio-option" for="edit_dokter_jk_laki">
@@ -365,7 +348,7 @@ require_once __DIR__ . '/../../layouts/sidebar.php';
                         </div>
 
                         <div class="col-md-6">
-                            <label class="form-label">Email Login <span class="text-danger">*</span></label>
+                            <label class="form-label">Email <span class="text-danger">*</span></label>
                             <input
                                 type="email"
                                 name="email"
@@ -384,7 +367,7 @@ require_once __DIR__ . '/../../layouts/sidebar.php';
                                     id="edit_dokter_password"
                                     class="form-control"
                                     placeholder="Kosongkan jika tidak ingin mengganti password"
-                                    minlength="6"
+                                    minlength="8"
                                 >
                                 <button
                                     type="button"
@@ -395,13 +378,13 @@ require_once __DIR__ . '/../../layouts/sidebar.php';
                                     <i class="bi bi-eye"></i>
                                 </button>
                             </div>
-                            <small class="form-text">Isi minimal 6 karakter hanya jika ingin mengganti password.</small>
+                            <small class="form-text">Isi minimal 8 karakter hanya jika ingin mengganti password.</small>
                         </div>
 
                         <div class="col-md-6">
-                            <label class="form-label">Spesialisasi</label>
-                            <select name="spesialisasi_id" class="form-select">
-                                <option value="">Belum ditentukan</option>
+                            <label class="form-label">Spesialisasi <span class="text-danger">*</span></label>
+                            <select name="spesialisasi_id" class="form-select" required>
+                                <option value="">Pilih Spesialis</option>
                                 <?php foreach ($spesialisasiList as $spec): ?>
                                     <option
                                         value="<?= (int) $spec['id']; ?>"
@@ -414,7 +397,7 @@ require_once __DIR__ . '/../../layouts/sidebar.php';
                         </div>
 
                         <div class="col-md-6">
-                            <label class="form-label">Nomor HP</label>
+                            <label class="form-label">Nomor HP <span class="text-danger">*</span></label>
                             <input
                                 type="tel"
                                 name="no_hp"
@@ -424,7 +407,7 @@ require_once __DIR__ . '/../../layouts/sidebar.php';
                         </div>
 
                         <div class="col-md-6">
-                            <label class="form-label">Status</label>
+                            <label class="form-label">Status <span class="text-danger">*</span></label>
                             <select name="status" class="form-select" required>
                                 <option value="aktif" <?= ($dokter['status'] ?? 'aktif') === 'aktif' ? 'selected' : ''; ?>>Aktif</option>
                                 <option value="nonaktif" <?= ($dokter['status'] ?? '') === 'nonaktif' ? 'selected' : ''; ?>>Nonaktif</option>
@@ -481,3 +464,4 @@ require_once __DIR__ . '/../../layouts/sidebar.php';
 
 <script src="<?= htmlspecialchars($baseUrl); ?>/assets/js/show-password.js"></script>
 <?php require_once __DIR__ . '/../../layouts/footer.php'; ?>
+

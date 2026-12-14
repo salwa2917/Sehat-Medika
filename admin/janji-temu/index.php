@@ -15,7 +15,8 @@ if (empty($_SESSION['csrf_janji_temu'])) {
 
 // PENGATURAN HALAMAN
 $activeMenu = 'janji-temu';
-$extraCss = BASE_URL . '/assets/css/admin/janji-temu.css';
+$extraCss   = BASE_URL . '/assets/css/admin/janji-temu.css';
+$baseUrl    = defined('BASE_URL') ? rtrim((string) BASE_URL, '/') : '';
 
 // AUTO-BATALKAN JANJI TEMU DISETUJUI YANG SUDAH LEWAT HARI H & BELUM ADA PEMERIKSAAN AWAL
 mysqli_query(
@@ -24,7 +25,7 @@ mysqli_query(
      SET jt.status = 'dibatalkan',
          jt.catatan_admin = CASE
              WHEN jt.catatan_admin IS NULL OR TRIM(jt.catatan_admin) = ''
-             THEN 'Otomatis dibatalkan karena pemeriksaan awal belum dilakukan hingga tanggal kunjungan terlewati.'
+             THEN 'Dibatalkan otomatis karena pemeriksaan awal belum dilakukan hingga tanggal kunjungan terlewati.'
              ELSE jt.catatan_admin
          END
      WHERE jt.status = 'disetujui'
@@ -56,17 +57,15 @@ if ($pesan !== '' && isset($daftarPesan[$pesan])) {
     exit;
 }
 
-// STATUS JANJI TEMU UNTUK ADMIN
+// HANYA STATUS 'menunggu' DAN 'disetujui' YANG DITAMPILKAN DI INDEX JANJI TEMU
 $allowedStatus = [
     'menunggu',
     'disetujui',
-    'ditolak',
-    'dibatalkan',
 ];
 
 // SEARCH & FILTER
-$search = trim($_GET['search'] ?? '');
-$statusFilter = trim($_GET['status'] ?? '');
+$search        = trim($_GET['search'] ?? '');
+$statusFilter  = trim($_GET['status'] ?? '');
 $tanggalFilter = trim($_GET['tanggal'] ?? '');
 
 if (!in_array($statusFilter, $allowedStatus, true)) {
@@ -74,10 +73,7 @@ if (!in_array($statusFilter, $allowedStatus, true)) {
 }
 
 $syaratAktifJanji = "(
-    (
-        j.status IN ('menunggu', 'ditolak', 'dibatalkan')
-        OR (j.status = 'disetujui' AND j.tanggal_kunjungan > CURDATE())
-    )
+    j.status IN ('menunggu', 'disetujui')
     AND NOT EXISTS (
         SELECT 1
         FROM pemeriksaan_awal pa
@@ -85,18 +81,16 @@ $syaratAktifJanji = "(
     )
 )";
 
-// HITUNG STATISTIK DARI DATASET AKTIF YANG SAMA DENGAN TABEL
-$totalJanji = 0;
-$totalMenunggu = 0;
+// HITUNG STATISTIK DARI DATASET AKTIF ('menunggu' & 'disetujui')
+$totalJanji     = 0;
+$totalMenunggu  = 0;
 $totalDisetujui = 0;
-$totalDitolakDibatalkan = 0;
 
 $sqlStatistik = "
     SELECT
         COUNT(*) AS total_semua,
         COALESCE(SUM(CASE WHEN j.status = 'menunggu' THEN 1 ELSE 0 END), 0) AS total_menunggu,
-        COALESCE(SUM(CASE WHEN j.status = 'disetujui' THEN 1 ELSE 0 END), 0) AS total_disetujui,
-        COALESCE(SUM(CASE WHEN j.status IN ('ditolak', 'dibatalkan') THEN 1 ELSE 0 END), 0) AS total_ditolak_dibatalkan
+        COALESCE(SUM(CASE WHEN j.status = 'disetujui' THEN 1 ELSE 0 END), 0) AS total_disetujui
     FROM janji_temu j
     INNER JOIN pasien p ON j.pasien_id = p.id
     INNER JOIN users u ON p.user_id = u.id
@@ -107,41 +101,36 @@ $sqlStatistik = "
 
 $resStatistik = mysqli_query($conn, $sqlStatistik);
 if ($resStatistik && ($rowStat = mysqli_fetch_assoc($resStatistik))) {
-    $totalJanji = (int) ($rowStat['total_semua'] ?? 0);
-    $totalMenunggu = (int) ($rowStat['total_menunggu'] ?? 0);
+    $totalJanji     = (int) ($rowStat['total_semua'] ?? 0);
+    $totalMenunggu  = (int) ($rowStat['total_menunggu'] ?? 0);
     $totalDisetujui = (int) ($rowStat['total_disetujui'] ?? 0);
-    $totalDitolakDibatalkan = (int) ($rowStat['total_ditolak_dibatalkan'] ?? 0);
 }
 
 // QUERY DATA JANJI TEMU
-$where = [$syaratAktifJanji];
+$where  = [$syaratAktifJanji];
 $params = [];
-$types = '';
+$types  = '';
 
 if ($search !== '') {
-    $where[] = "(u.nama LIKE ? OR u.email LIKE ? OR d.nama_dokter LIKE ? OR s.nama_spesialisasi LIKE ?)";
+    $where[]     = "(u.nama LIKE ? OR u.email LIKE ? OR d.nama_dokter LIKE ? OR s.nama_spesialisasi LIKE ?)";
     $searchValue = '%' . $search . '%';
-    $params[] = $searchValue;
-    $params[] = $searchValue;
-    $params[] = $searchValue;
-    $params[] = $searchValue;
-    $types .= 'ssss';
+    $params[]    = $searchValue;
+    $params[]    = $searchValue;
+    $params[]    = $searchValue;
+    $params[]    = $searchValue;
+    $types      .= 'ssss';
 }
 
 if ($statusFilter !== '') {
-    if ($statusFilter === 'disetujui') {
-        $where[] = "(j.status = 'disetujui' AND j.tanggal_kunjungan > CURDATE())";
-    } else {
-        $where[] = "j.status = ?";
-        $params[] = $statusFilter;
-        $types .= 's';
-    }
+    $where[]  = "j.status = ?";
+    $params[] = $statusFilter;
+    $types   .= 's';
 }
 
 if ($tanggalFilter !== '') {
-    $where[] = "j.tanggal_kunjungan = ?";
+    $where[]  = "j.tanggal_kunjungan = ?";
     $params[] = $tanggalFilter;
-    $types .= 's';
+    $types   .= 's';
 }
 
 $sql = "
@@ -194,38 +183,14 @@ $petaKodeSpesialisasi = function_exists('bangunPetaKodeSpesialisasi')
     ? bangunPetaKodeSpesialisasi($conn)
     : [];
 
-// NOTIFIKASI BELUM DIBACA
-$userId = (int) ($_SESSION['user_id'] ?? 0);
-$totalNotifikasi = 0;
-
-$stmtNotif = mysqli_prepare(
-    $conn,
-    "SELECT COUNT(*) AS total
-     FROM notifikasi
-     WHERE user_id = ?
-     AND status = 'belum_dibaca'"
-);
-
-if ($stmtNotif) {
-    mysqli_stmt_bind_param($stmtNotif, "i", $userId);
-    mysqli_stmt_execute($stmtNotif);
-    $dataNotif = mysqli_fetch_assoc(mysqli_stmt_get_result($stmtNotif));
-    $totalNotifikasi = (int) ($dataNotif['total'] ?? 0);
-    mysqli_stmt_close($stmtNotif);
-}
-
 $statusClassMap = [
-    'menunggu'   => 'status-menunggu',
-    'disetujui'  => 'status-disetujui',
-    'ditolak'    => 'status-ditolak',
-    'dibatalkan' => 'status-dibatalkan',
+    'menunggu'  => 'status-menunggu',
+    'disetujui' => 'status-disetujui',
 ];
 
 $statusLabelMap = [
-    'menunggu'   => 'Menunggu',
-    'disetujui'  => 'Disetujui',
-    'ditolak'    => 'Ditolak',
-    'dibatalkan' => 'Dibatalkan',
+    'menunggu'  => 'Menunggu',
+    'disetujui' => 'Disetujui',
 ];
 ?>
 
@@ -245,18 +210,25 @@ $statusLabelMap = [
             <div>
                 <span class="heading-label">MANAJEMEN DATA</span>
                 <h2>Janji Temu</h2>
-                <p>Kelola seluruh jadwal kunjungan pasien ke dokter.</p>
+                <p>Proses daftar jadwal kunjungan pasien ke dokter.</p>
             </div>
 
-            <a href="create.php" class="btn-primary-custom">
-                <i class="bi bi-plus-lg"></i>
-                Tambah Janji Temu
-            </a>
+            <div class="d-flex flex-wrap align-items-center gap-2">
+                <a href="<?= htmlspecialchars($baseUrl); ?>/admin/riwayat-kunjungan.php" class="btn-outline-custom">
+                    <i class="bi bi-clock-history"></i>
+                    Riwayat Kunjungan
+                </a>
+
+                <a href="create.php" class="btn-primary-custom">
+                    <i class="bi bi-plus-lg"></i>
+                    Tambah Janji Temu
+                </a>
+            </div>
         </div>
 
         <!-- STATISTIK -->
         <div class="row g-3 mb-4">
-            <div class="col-6 col-xl-3 fade-up">
+            <div class="col-md-4 fade-up">
                 <div class="stat-card">
                     <div class="stat-top">
                         <div class="stat-icon blue">
@@ -268,7 +240,7 @@ $statusLabelMap = [
                 </div>
             </div>
 
-            <div class="col-6 col-xl-3 fade-up">
+            <div class="col-md-4 fade-up">
                 <div class="stat-card">
                     <div class="stat-top">
                         <div class="stat-icon orange">
@@ -280,7 +252,7 @@ $statusLabelMap = [
                 </div>
             </div>
 
-            <div class="col-6 col-xl-3 fade-up">
+            <div class="col-md-4 fade-up">
                 <div class="stat-card">
                     <div class="stat-top">
                         <div class="stat-icon green">
@@ -291,18 +263,6 @@ $statusLabelMap = [
                     <div class="stat-name">Disetujui</div>
                 </div>
             </div>
-
-            <div class="col-6 col-xl-3 fade-up">
-                <div class="stat-card">
-                    <div class="stat-top">
-                        <div class="stat-icon purple">
-                            <i class="bi bi-x-circle-fill"></i>
-                        </div>
-                    </div>
-                    <div class="stat-number"><?= number_format($totalDitolakDibatalkan, 0, ',', '.'); ?></div>
-                    <div class="stat-name">Ditolak / Dibatalkan</div>
-                </div>
-            </div>
         </div>
 
         <!-- DAFTAR JANJI TEMU + FILTER & PENCARIAN -->
@@ -310,7 +270,7 @@ $statusLabelMap = [
             <div class="content-card-header">
                 <div>
                     <h5>Daftar Janji Temu</h5>
-                    <p>Permohonan booking dan nomor antrean yang dikelola oleh admin.</p>
+                    <p>Permintaan booking dan nomor antrean pasien.</p>
                 </div>
 
                 <span class="data-count">
@@ -327,7 +287,7 @@ $statusLabelMap = [
                             <input
                                 type="text"
                                 name="search"
-                                placeholder="Nama pasien, dokter, atau spesialisasi..."
+                                placeholder="Cari nama pasien, dokter, atau spesialisasi..."
                                 value="<?= htmlspecialchars($search); ?>"
                             >
                         </div>
@@ -339,8 +299,6 @@ $statusLabelMap = [
                             <option value="">Semua Status</option>
                             <option value="menunggu" <?= $statusFilter === 'menunggu' ? 'selected' : ''; ?>>Menunggu</option>
                             <option value="disetujui" <?= $statusFilter === 'disetujui' ? 'selected' : ''; ?>>Disetujui</option>
-                            <option value="ditolak" <?= $statusFilter === 'ditolak' ? 'selected' : ''; ?>>Ditolak</option>
-                            <option value="dibatalkan" <?= $statusFilter === 'dibatalkan' ? 'selected' : ''; ?>>Dibatalkan</option>
                         </select>
                     </div>
 
@@ -386,7 +344,7 @@ $statusLabelMap = [
                             <?php $no = 1; ?>
                             <?php while ($row = mysqli_fetch_assoc($result)): ?>
                                 <?php
-                                $status = $row['status'] ?? '';
+                                $status      = $row['status'] ?? '';
                                 $statusClass = $statusClassMap[$status] ?? 'status-menunggu';
                                 $statusLabel = $statusLabelMap[$status] ?? $status;
 
@@ -399,7 +357,7 @@ $statusLabelMap = [
                                     : '-';
 
                                 $namaSp = $row['nama_spesialisasi'] ?? 'Umum';
-                                $spId = !empty($row['spesialisasi_id']) ? (int) $row['spesialisasi_id'] : null;
+                                $spId   = !empty($row['spesialisasi_id']) ? (int) $row['spesialisasi_id'] : null;
                                 $ikonSp = function_exists('ikonSpesialisasi')
                                     ? ikonSpesialisasi($namaSp)
                                     : 'bi-hospital';
@@ -416,7 +374,7 @@ $statusLabelMap = [
                                     )
                                     : 'A-' . str_pad((string) $row['id'], 2, '0', STR_PAD_LEFT);
 
-                                $infoHapus = $row['nama_pasien'] . ' - ' . $row['nama_dokter'];
+                                $infoHapus   = $row['nama_pasien'] . ' - ' . $row['nama_dokter'];
                                 $jadwalHapus = $tglFormatted . ' (' . $jamFormatted . ' WIB)';
                                 ?>
                                 <tr>
@@ -474,15 +432,13 @@ $statusLabelMap = [
                                                 <i class="bi bi-eye"></i>
                                             </a>
 
-                                            <?php if (in_array($status, ['menunggu', 'disetujui'], true)): ?>
-                                                <a
-                                                    href="edit.php?id=<?= (int) $row['id']; ?>"
-                                                    class="action-btn edit-btn"
-                                                    title="Edit"
-                                                >
-                                                    <i class="bi bi-pencil-square"></i>
-                                                </a>
-                                            <?php endif; ?>
+                                            <a
+                                                href="edit.php?id=<?= (int) $row['id']; ?>"
+                                                class="action-btn edit-btn"
+                                                title="Edit"
+                                            >
+                                                <i class="bi bi-pencil-square"></i>
+                                            </a>
 
                                             <button
                                                 type="button"
@@ -508,12 +464,12 @@ $statusLabelMap = [
                                             <i class="bi bi-calendar-x"></i>
                                         </div>
 
-                                        <h6>Belum Ada Janji Temu</h6>
+                                        <h6>Belum Ada Janji Temu Aktif</h6>
                                         <p>
                                             <?php if ($search !== '' || $statusFilter !== '' || $tanggalFilter !== ''): ?>
-                                                Tidak ada data janji temu yang cocok dengan filter.
+                                                Tidak ada janji temu yang sesuai dengan filter yang dipilih.
                                             <?php else: ?>
-                                                Data booking pasien akan muncul di halaman ini.
+                                                Janji temu berstatus menunggu persetujuan dan disetujui akan muncul di halaman ini.
                                             <?php endif; ?>
                                         </p>
 
@@ -535,7 +491,7 @@ $statusLabelMap = [
 
             <div class="table-footer">
                 <span>
-                    Menampilkan <?= number_format($jumlahTampil, 0, ',', '.'); ?> dari <?= number_format($totalJanji, 0, ',', '.'); ?> data janji temu
+                    Menampilkan <?= number_format($jumlahTampil, 0, ',', '.'); ?> dari <?= number_format($totalJanji, 0, ',', '.'); ?> janji temu aktif
                 </span>
 
                 <span>Sehat Medika &copy; <?= date('Y'); ?></span>

@@ -3,6 +3,7 @@ require_once __DIR__ . '/../../config/app.php';
 require_once __DIR__ . '/../../config/auth.php';
 
 $conn = $GLOBALS['conn'];
+$baseUrl = defined('BASE_URL') ? rtrim((string) BASE_URL, '/') : '';
 wajibRole('admin');
 
 if (session_status() === PHP_SESSION_NONE) {
@@ -23,10 +24,16 @@ if (!$id || $id < 1) {
 
 $stmt = mysqli_prepare(
     $conn,
-    "SELECT dokter.*, users.email AS email_user, spesialisasi.nama_spesialisasi
+    "SELECT
+        dokter.*,
+        users.email AS email_user,
+        spesialisasi.nama_spesialisasi
      FROM dokter
-     LEFT JOIN users ON users.nama = dokter.nama_dokter AND users.role = 'dokter'
-     LEFT JOIN spesialisasi ON dokter.spesialisasi_id = spesialisasi.id
+     LEFT JOIN users
+        ON users.role = 'dokter'
+       AND (users.dokter_id = dokter.id OR (users.dokter_id IS NULL AND users.nama = dokter.nama_dokter))
+     LEFT JOIN spesialisasi
+        ON dokter.spesialisasi_id = spesialisasi.id
      WHERE dokter.id = ?
      LIMIT 1"
 );
@@ -46,23 +53,10 @@ if (!$dokter) {
 }
 
 $activeMenu = 'dokter';
-
-$userId = (int) ($_SESSION['user_id'] ?? 0);
-$totalNotifikasi = 0;
-
-$stmtNotif = mysqli_prepare(
-    $conn,
-    "SELECT COUNT(*) AS total
-     FROM notifikasi
-     WHERE user_id = ? AND status = 'belum_dibaca'"
-);
-if ($stmtNotif) {
-    mysqli_stmt_bind_param($stmtNotif, "i", $userId);
-    mysqli_stmt_execute($stmtNotif);
-    $dataNotif = mysqli_fetch_assoc(mysqli_stmt_get_result($stmtNotif));
-    $totalNotifikasi = (int) ($dataNotif['total'] ?? 0);
-    mysqli_stmt_close($stmtNotif);
-}
+$isAktif = (($dokter['status'] ?? '') === 'aktif');
+$fotoUrl = !empty($dokter['foto'])
+    ? $baseUrl . '/storage/uploads/dokter/' . rawurlencode(basename((string) $dokter['foto']))
+    : '';
 
 require_once __DIR__ . '/../../layouts/header.php';
 require_once __DIR__ . '/../../layouts/sidebar.php';
@@ -84,87 +78,77 @@ require_once __DIR__ . '/../../layouts/sidebar.php';
                 </a>
 
                 <span class="heading-label d-block">INFORMASI DOKTER</span>
-                <h2><?= htmlspecialchars($dokter['nama_dokter']); ?></h2>
-                <p>Detail informasi dokter yang bertugas di Sehat Medika.</p>
+                <h2>Detail Dokter</h2>
+                <p>Rincian profil dan info dokter di Sehat Medika.</p>
             </div>
         </div>
 
         <div class="detail-card fade-up">
 
-            <div class="detail-header">
-                <?php if (!empty($dokter['foto'])): ?>
-                    <div class="detail-avatar p-0 overflow-hidden">
-                        <img
-                            src="<?= rtrim(BASE_URL, '/'); ?>/storage/uploads/dokter/<?= rawurlencode(basename($dokter['foto'])); ?>"
-                            alt="Foto <?= htmlspecialchars($dokter['nama_dokter']); ?>"
-                            style="width:100%;height:100%;object-fit:cover;"
-                        >
+            <div class="detail-header d-flex flex-wrap justify-content-between align-items-center gap-3">
+                <div class="d-flex align-items-center gap-3">
+                    <?php if ($fotoUrl !== ''): ?>
+                        <div class="detail-avatar p-0 overflow-hidden" style="width:74px;height:74px;border-radius:20px;flex-shrink:0;">
+                            <img
+                                src="<?= htmlspecialchars($fotoUrl); ?>"
+                                alt="Foto <?= htmlspecialchars($dokter['nama_dokter']); ?>"
+                                style="width:100%;height:100%;object-fit:cover;"
+                            >
+                        </div>
+                    <?php else: ?>
+                        <div class="detail-avatar" style="width:74px;height:74px;border-radius:20px;flex-shrink:0;">
+                            <i class="bi bi-person-badge-fill"></i>
+                        </div>
+                    <?php endif; ?>
+
+                    <div>
+                        <h5 class="mb-1"><?= htmlspecialchars($dokter['nama_dokter']); ?></h5>
+                        <p class="mb-0">ID Dokter: #<?= (int) $dokter['id']; ?></p>
                     </div>
-                <?php else: ?>
-                    <div class="detail-avatar">
-                        <i class="bi bi-person-badge-fill"></i>
-                    </div>
-                <?php endif; ?>
+                </div>
 
                 <div>
-                    <h5><?= htmlspecialchars($dokter['nama_dokter']); ?></h5>
-                    <p>
-                        ID: <?= (int) $dokter['id']; ?>
-                        &bull; <?= htmlspecialchars($dokter['email_user'] ?? '-'); ?>
-                        &bull; <?= htmlspecialchars($dokter['nama_spesialisasi'] ?? 'Belum ditentukan'); ?>
-                    </p>
+                    <?php if ($isAktif): ?>
+                        <span class="status-badge success">
+                            <i class="bi bi-check-circle-fill"></i>
+                            Aktif Bertugas
+                        </span>
+                    <?php else: ?>
+                        <span class="status-badge danger">
+                            <i class="bi bi-x-circle-fill"></i>
+                            Nonaktif
+                        </span>
+                    <?php endif; ?>
                 </div>
             </div>
 
             <div class="detail-grid">
                 <div class="detail-item">
-                    <label>Nama Dokter</label>
-                    <strong><?= htmlspecialchars($dokter['nama_dokter']); ?></strong>
-                </div>
-
-                <div class="detail-item">
-                    <label>Email Akun</label>
-                    <strong><?= !empty($dokter['email_user']) ? htmlspecialchars($dokter['email_user']) : '-'; ?></strong>
+                    <label>Spesialisasi</label>
+                    <strong><?= htmlspecialchars($dokter['nama_spesialisasi'] ?: 'Belum ditentukan'); ?></strong>
                 </div>
 
                 <div class="detail-item">
                     <label>Jenis Kelamin</label>
-                    <strong><?= htmlspecialchars($dokter['jenis_kelamin'] ?? '-'); ?></strong>
+                    <strong><?= htmlspecialchars($dokter['jenis_kelamin'] ?: '-'); ?></strong>
                 </div>
 
                 <div class="detail-item">
-                    <label>Spesialisasi</label>
-                    <strong><?= htmlspecialchars($dokter['nama_spesialisasi'] ?? 'Belum ditentukan'); ?></strong>
+                    <label>Email Akun</label>
+                    <strong><?= htmlspecialchars($dokter['email_user'] ?: '-'); ?></strong>
                 </div>
 
                 <div class="detail-item">
                     <label>Nomor HP</label>
-                    <strong><?= !empty($dokter['no_hp']) ? htmlspecialchars($dokter['no_hp']) : '-'; ?></strong>
-                </div>
-
-                <div class="detail-item">
-                    <label>Status</label>
-                    <div>
-                        <?php if (($dokter['status'] ?? '') === 'aktif'): ?>
-                            <span class="status-badge success">
-                                <i class="bi bi-check-circle-fill"></i>
-                                Aktif
-                            </span>
-                        <?php else: ?>
-                            <span class="status-badge danger">
-                                <i class="bi bi-x-circle-fill"></i>
-                                Nonaktif
-                            </span>
-                        <?php endif; ?>
-                    </div>
+                    <strong><?= htmlspecialchars($dokter['no_hp'] ?: '-'); ?></strong>
                 </div>
 
                 <div class="detail-item full-width">
-                    <label>Deskripsi</label>
-                    <strong>
+                    <label>Deskripsi / Catatan Profil</label>
+                    <strong style="font-weight:500;line-height:1.7;">
                         <?= !empty($dokter['deskripsi'])
                             ? nl2br(htmlspecialchars($dokter['deskripsi']))
-                            : 'Belum ada deskripsi'; ?>
+                            : 'Belum ada deskripsi profil.'; ?>
                     </strong>
                 </div>
             </div>

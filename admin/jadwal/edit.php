@@ -129,7 +129,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         }
 
         mysqli_stmt_close($update);
-        $error = 'Jadwal dokter gagal diperbarui.';
+        $error = 'Jadwal dokter gagal diperbarui. Silakan coba kembali.';
     }
 
     if ($error !== '') {

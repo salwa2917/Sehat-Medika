@@ -63,16 +63,10 @@ $menus = [
                 'key' => 'pembayaran'
             ],
             [
-                'label' => 'Laporan',
-                'icon' => 'bi-file-earmark-bar-graph',
-                'url' => '/admin/laporan/index.php',
-                'key' => 'laporan'
-            ],
-            [
-                'label' => 'Notifikasi',
-                'icon' => 'bi-bell',
-                'url' => '/admin/notifikasi/index.php',
-                'key' => 'notifikasi'
+                'label' => 'Riwayat Kunjungan',
+                'icon' => 'bi-clock-history',
+                'url' => '/admin/riwayat/index.php',
+                'key' => 'riwayat-kunjungan'
             ]
         ]
     ],
@@ -168,12 +162,6 @@ $menus = [
             ],
         ],
         'LAINNYA' => [
-            [
-                'label' => 'Notifikasi',
-                'icon' => 'bi-bell',
-                'url' => '/pasien/notifikasi.php',
-                'key' => 'notifikasi'
-            ],
             [
                 'label' => 'Profil',
                 'icon' => 'bi-person-circle',

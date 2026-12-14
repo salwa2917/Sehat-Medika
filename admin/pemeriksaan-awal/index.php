@@ -236,7 +236,7 @@ $resultRiwayat = $conn->query($sqlRiwayat);
             <div>
                 <span class="heading-label">PELAYANAN PASIEN</span>
                 <h2>Pemeriksaan Awal</h2>
-                <p>Kelola dan catat hasil pemeriksaan awal pasien sebelum melakukan konsultasi dengan dokter.</p>
+                <p>Kelola dan catat hasil pemeriksaan awal pasien sebelum menjalani konsultasi dengan dokter.</p>
             </div>
         </div>
 
@@ -282,7 +282,7 @@ $resultRiwayat = $conn->query($sqlRiwayat);
             <div class="content-card-header">
                 <div>
                     <h5>Daftar Pasien</h5>
-                    <p>Pasien dengan janji temu yang telah disetujui dan masuk hari kunjungan (belum menjalani pemeriksaan awal).</p>
+                    <p>Pasien yang belum menjalani pemeriksaan awal.</p>
                 </div>
 
                 <span class="data-count">

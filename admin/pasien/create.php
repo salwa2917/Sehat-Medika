@@ -11,6 +11,7 @@ if (session_status() === PHP_SESSION_NONE) {
 }
 
 $activeMenu = 'pasien';
+$uploadDir = __DIR__ . '/../../storage/uploads/pasien/';
 
 $error = '';
 
@@ -39,7 +40,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     } elseif (!in_array($jenis_kelamin, ['Laki-laki', 'Perempuan'], true)) {
         $error = 'Jenis kelamin tidak valid.';
     } elseif (strlen($password) < 8) {
-        $error = 'Password minimal 8 karakter.';
+        $error = 'Password wajib diisi minimal 8 karakter.';
     } else {
         $tanggal = DateTime::createFromFormat('Y-m-d', $tanggal_lahir);
         $tanggalValid = $tanggal && $tanggal->format('Y-m-d') === $tanggal_lahir;
@@ -54,7 +55,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         mysqli_stmt_bind_param($cek, "s", $email);
         mysqli_stmt_execute($cek);
         if (mysqli_stmt_get_result($cek)->num_rows > 0) {
-            $error = 'Email sudah terdaftar.';
+            $error = 'Email sudah terdaftar pada akun lain.';
         }
         mysqli_stmt_close($cek);
     }
@@ -67,6 +68,45 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $error = 'NIK sudah terdaftar.';
         }
         mysqli_stmt_close($cekNik);
+    }
+
+    $fotoFileBaru = null;
+    if (
+        $error === ''
+        && !empty($_FILES['foto']['name'])
+        && (int) ($_FILES['foto']['error'] ?? UPLOAD_ERR_NO_FILE) !== UPLOAD_ERR_NO_FILE
+    ) {
+        if ((int) $_FILES['foto']['error'] !== UPLOAD_ERR_OK) {
+            $error = 'Gagal mengunggah foto pasien.';
+        } elseif ((int) $_FILES['foto']['size'] > 2 * 1024 * 1024) {
+            $error = 'Ukuran foto maksimal 2 MB.';
+        } else {
+            $finfo = finfo_open(FILEINFO_MIME_TYPE);
+            $mimeType = $finfo ? finfo_file($finfo, $_FILES['foto']['tmp_name']) : '';
+            if ($finfo) {
+                finfo_close($finfo);
+            }
+
+            $allowedMime = [
+                'image/jpeg' => 'jpg',
+                'image/png'  => 'png',
+                'image/webp' => 'webp',
+            ];
+
+            if (!isset($allowedMime[$mimeType])) {
+                $error = 'Format foto harus JPG, PNG, atau WEBP.';
+            } else {
+                if (!is_dir($uploadDir)) {
+                    mkdir($uploadDir, 0775, true);
+                }
+                $namaAman = 'pasien_admin_' . time() . '_' . bin2hex(random_bytes(4)) . '.' . $allowedMime[$mimeType];
+                if (!move_uploaded_file($_FILES['foto']['tmp_name'], $uploadDir . $namaAman)) {
+                    $error = 'Gagal menyimpan file foto ke server.';
+                } else {
+                    $fotoFileBaru = $namaAman;
+                }
+            }
+        }
     }
 
     if ($error === '') {
@@ -91,18 +131,19 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
             $stmtPasien = mysqli_prepare(
                 $conn,
-                "INSERT INTO pasien (user_id, nik, no_hp, jenis_kelamin, tanggal_lahir, alamat)
-                 VALUES (?, ?, ?, ?, ?, ?)"
+                "INSERT INTO pasien (user_id, nik, no_hp, jenis_kelamin, tanggal_lahir, alamat, foto)
+                 VALUES (?, ?, ?, ?, ?, ?, ?)"
             );
             mysqli_stmt_bind_param(
                 $stmtPasien,
-                "isssss",
+                "issssss",
                 $userId,
                 $nik,
                 $no_hp,
                 $jenis_kelamin,
                 $tanggal_lahir,
-                $alamat
+                $alamat,
+                $fotoFileBaru
             );
 
             if (!mysqli_stmt_execute($stmtPasien)) {
@@ -121,23 +162,26 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             exit;
         } catch (Throwable $e) {
             mysqli_rollback($conn);
-            $error = 'Data pasien gagal disimpan. Periksa kembali informasi yang dimasukkan.';
+            if ($fotoFileBaru !== null && is_file($uploadDir . $fotoFileBaru)) {
+                @unlink($uploadDir . $fotoFileBaru);
+            }
+            $error = 'Terjadi kesalahan saat menyimpan data pasien.';
         }
     }
 
     if ($error !== '') {
         $_SESSION['swal'] = [
-            'title'       => 'Gagal Menyimpan',
+            'title'       => 'Gagal Menyimpan Data Pasien',
             'text'        => $error,
             'icon'        => 'error',
             'confirmText' => 'Coba Lagi',
         ];
     }
 }
-?>
 
-<?php require_once __DIR__ . '/../../layouts/header.php'; ?>
-<?php require_once __DIR__ . '/../../layouts/sidebar.php'; ?>
+require_once __DIR__ . '/../../layouts/header.php';
+require_once __DIR__ . '/../../layouts/sidebar.php';
+?>
 
 <div class="sidebar-overlay" id="overlay"></div>
 
@@ -154,85 +198,35 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     Kembali
                 </a>
 
-                <span class="heading-label d-block">MANAJEMEN PASIEN</span>
-                <h2>Tambah Pasien Baru</h2>
-                <p>Lengkapi informasi akun dan data pribadi pasien.</p>
+                <span class="heading-label d-block">MANAJEMEN DATA</span>
+                <h2>Tambah Data Pasien</h2>
+                <p>Buat Data Pasien Sehat Medika.</p>
             </div>
         </div>
 
         <div class="form-card fade-up">
-            <form method="POST">
-
-                <div class="form-section">
-                    <div class="form-section-title">
-                        <i class="bi bi-person-lock"></i>
-                        <h6>Informasi Akun</h6>
-                    </div>
-
-                    <div class="row g-3">
-                        <div class="col-md-6">
-                            <label class="form-label">Nama Lengkap</label>
-                            <input type="text" name="nama" class="form-control"
-                                value="<?= htmlspecialchars($_POST['nama'] ?? ''); ?>"
-                                placeholder="Masukkan nama lengkap" required>
-                        </div>
-
-                        <div class="col-md-6">
-                            <label class="form-label">Email</label>
-                            <input type="email" name="email" class="form-control"
-                                value="<?= htmlspecialchars($_POST['email'] ?? ''); ?>"
-                                placeholder="contoh@email.com" required>
-                        </div>
-
-                        <div class="col-md-6">
-                            <label for="admin_pasien_password" class="form-label">Password Akun</label>
-                            <div class="password-input-wrap">
-                                <input
-                                    type="password"
-                                    name="password"
-                                    id="admin_pasien_password"
-                                    class="form-control"
-                                    minlength="8"
-                                    placeholder="Minimal 8 karakter"
-                                    required
-                                >
-                                <button
-                                    type="button"
-                                    class="password-toggle-btn"
-                                    data-toggle-password="#admin_pasien_password"
-                                    aria-label="Tampilkan kata sandi"
-                                >
-                                    <i class="bi bi-eye"></i>
-                                </button>
-                            </div>
-                        </div>
-                    </div>
-                </div>
+            <form method="POST" enctype="multipart/form-data">
 
                 <div class="form-section">
                     <div class="form-section-title">
                         <i class="bi bi-person-vcard"></i>
-                        <h6>Informasi Pribadi Pasien</h6>
+                        <h6>Data Pasien</h6>
                     </div>
 
                     <div class="row g-3">
                         <div class="col-md-6">
-                            <label class="form-label">NIK</label>
-                            <input type="text" name="nik" class="form-control"
-                                inputmode="numeric" maxlength="16"
-                                value="<?= htmlspecialchars($_POST['nik'] ?? ''); ?>"
-                                placeholder="16 digit NIK" required>
+                            <label class="form-label">Nama Pasien <span class="text-danger">*</span></label>
+                            <input
+                                type="text"
+                                name="nama"
+                                class="form-control"
+                                value="<?= htmlspecialchars($_POST['nama'] ?? ''); ?>"
+                                placeholder="Contoh: Budi Santoso"
+                                required>
                         </div>
 
                         <div class="col-md-6">
-                            <label class="form-label">Nomor HP</label>
-                            <input type="tel" name="no_hp" class="form-control"
-                                value="<?= htmlspecialchars($_POST['no_hp'] ?? ''); ?>"
-                                placeholder="Contoh: 081234567890" required>
-                        </div>
-
-                        <div class="col-md-6">
-                            <label class="form-label d-block">Jenis Kelamin</label>
+                            <label class="form-label d-block">Jenis Kelamin <span class="text-danger">*</span></label>
                             <?php $jkDipilih = $_POST['jenis_kelamin'] ?? ''; ?>
                             <div class="jk-radio-group">
                                 <label class="jk-radio-option" for="tambah_jk_laki">
@@ -242,8 +236,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                                         id="tambah_jk_laki"
                                         value="Laki-laki"
                                         <?= ($jkDipilih === 'Laki-laki') ? 'checked' : ''; ?>
-                                        required
-                                    >
+                                        required>
                                     <span class="jk-radio-card">
                                         <i class="bi bi-gender-male"></i>
                                         <span>Laki-laki</span>
@@ -257,8 +250,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                                         id="tambah_jk_perempuan"
                                         value="Perempuan"
                                         <?= ($jkDipilih === 'Perempuan') ? 'checked' : ''; ?>
-                                        required
-                                    >
+                                        required>
                                     <span class="jk-radio-card">
                                         <i class="bi bi-gender-female"></i>
                                         <span>Perempuan</span>
@@ -268,17 +260,91 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                         </div>
 
                         <div class="col-md-6">
-                            <label class="form-label">Tanggal Lahir</label>
-                            <input type="date" name="tanggal_lahir" class="form-control"
+                            <label class="form-label">Email <span class="text-danger">*</span></label>
+                            <input
+                                type="email"
+                                name="email"
+                                class="form-control"
+                                value="<?= htmlspecialchars($_POST['email'] ?? ''); ?>"
+                                placeholder="Contoh: budi.santoso@sehatmedika.id"
+                                required>
+                        </div>
+
+                        <div class="col-md-6">
+                            <label for="admin_pasien_password" class="form-label">Password <span class="text-danger">*</span></label>
+                            <div class="password-input-wrap">
+                                <input
+                                    type="password"
+                                    name="password"
+                                    id="admin_pasien_password"
+                                    class="form-control"
+                                    placeholder="Minimal 8 karakter"
+                                    minlength="8"
+                                    required>
+                                <button
+                                    type="button"
+                                    class="password-toggle-btn"
+                                    data-toggle-password="#admin_pasien_password"
+                                    aria-label="Tampilkan kata sandi">
+                                    <i class="bi bi-eye"></i>
+                                </button>
+                            </div>
+                        </div>
+
+                        <div class="col-md-6">
+                            <label class="form-label">NIK <span class="text-danger">*</span></label>
+                            <input
+                                type="text"
+                                name="nik"
+                                class="form-control"
+                                inputmode="numeric"
+                                maxlength="16"
+                                value="<?= htmlspecialchars($_POST['nik'] ?? ''); ?>"
+                                placeholder="16 digit NIK"
+                                required>
+                        </div>
+
+                        <div class="col-md-6">
+                            <label class="form-label">Nomor HP <span class="text-danger">*</span></label>
+                            <input
+                                type="tel"
+                                name="no_hp"
+                                class="form-control"
+                                value="<?= htmlspecialchars($_POST['no_hp'] ?? ''); ?>"
+                                placeholder="Contoh: 081234567890"
+                                required>
+                        </div>
+
+                        <div class="col-md-6">
+                            <label class="form-label">Tanggal Lahir <span class="text-danger">*</span></label>
+                            <input
+                                type="date"
+                                name="tanggal_lahir"
+                                class="form-control"
                                 max="<?= date('Y-m-d'); ?>"
                                 value="<?= htmlspecialchars($_POST['tanggal_lahir'] ?? ''); ?>"
                                 required>
                         </div>
 
+                        <div class="col-md-6">
+                            <label for="foto_create_pasien" class="form-label">Foto Pasien</label>
+                            <input
+                                type="file"
+                                name="foto"
+                                id="foto_create_pasien"
+                                class="form-control"
+                                accept=".jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp">
+                            <small class="form-text">Format JPG, PNG, atau WEBP. Maksimal 2 MB.</small>
+                        </div>
+
                         <div class="col-12">
-                            <label class="form-label">Alamat Lengkap</label>
-                            <textarea name="alamat" class="form-control" rows="3"
-                                placeholder="Masukkan alamat lengkap pasien" required><?= htmlspecialchars($_POST['alamat'] ?? ''); ?></textarea>
+                            <label class="form-label">Alamat Lengkap <span class="text-danger">*</span></label>
+                            <textarea
+                                name="alamat"
+                                class="form-control"
+                                rows="4"
+                                placeholder="Tuliskan alamat lengkap pasien..."
+                                required><?= htmlspecialchars($_POST['alamat'] ?? ''); ?></textarea>
                         </div>
                     </div>
                 </div>
@@ -287,7 +353,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     <a href="index.php" class="btn-outline-custom">Batal</a>
 
                     <button type="submit" class="btn-primary-custom">
-                        <i class="bi bi-save"></i> Simpan Pasien
+                        <i class="bi bi-save"></i>
+                        Simpan Data Pasien
                     </button>
                 </div>
 

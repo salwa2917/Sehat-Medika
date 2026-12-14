@@ -121,7 +121,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
         $_SESSION['swal'] = [
             'title' => 'Terhapus!',
-            'text'  => 'Data dokter dan akun login berhasil dihapus.',
+            'text'  => 'Data dokter berhasil dihapus.',
             'icon'  => 'success',
         ];
         header("Location: index.php");
@@ -129,7 +129,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     } catch (Throwable $e) {
         mysqli_rollback($conn);
         $_SESSION['swal'] = [
-            'title' => 'Gagal Menghapus',
+            'title' => 'Gagal Menghapus Data Dokter',
             'text'  => 'Terjadi kesalahan saat menghapus data dokter.',
             'icon'  => 'error',
         ];
@@ -155,9 +155,9 @@ if (basename($_SERVER['PHP_SELF']) === 'hapus.php') {
                     <i class="bi bi-trash3"></i>
                 </div>
 
-                <h5 class="fw-bold mb-1" id="modalHapusDokterLabel">Hapus Data Dokter?</h5>
+                <h5 class="fw-bold mb-1" id="modalHapusDokterLabel">Hapus Data Dokter</h5>
                 <p class="text-muted small mb-4">
-                    Yakin ingin menghapus data dokter ini?
+                    Apakah Anda yakin ingin menghapus data dokter ini?
                 </p>
 
                 <div class="detail-item text-start mb-3">

@@ -47,14 +47,7 @@ $activeMenu = 'spesialisasi';
 
                 <span class="heading-label d-block">INFORMASI SPESIALISASI</span>
                 <h2><?= htmlspecialchars($spesialisasi['nama_spesialisasi']); ?></h2>
-                <p>Detail informasi bidang spesialisasi dokter di Sehat Medika.</p>
-            </div>
-
-            <div class="d-flex gap-2 flex-wrap">
-                <a href="edit.php?id=<?= (int) $spesialisasi['id']; ?>" class="btn-primary-custom">
-                    <i class="bi bi-pencil-square"></i>
-                    Edit Spesialisasi
-                </a>
+                <p>Rincian bidang spesialisasi dokter di Sehat Medika.</p>
             </div>
         </div>
 

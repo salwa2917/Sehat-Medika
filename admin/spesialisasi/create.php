@@ -106,7 +106,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
                     <div class="row g-3">
                         <div class="col-12">
-                            <label class="form-label">Nama Spesialisasi</label>
+                            <label class="form-label">Nama Spesialisasi <span class="text-danger">*</span></label>
                             <input
                                 type="text"
                                 name="nama_spesialisasi"

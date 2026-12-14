@@ -34,45 +34,17 @@ if ($stmtPasien) {
     mysqli_stmt_close($stmtPasien);
 }
 
-// NOTIFIKASI BELUM DIBACA
-$totalNotifikasi = 0;
-$stmtNotif = mysqli_prepare(
-    $conn,
-    "SELECT COUNT(*) AS total
-     FROM notifikasi
-     WHERE user_id = ?
-     AND status = 'belum_dibaca'"
-);
-if ($stmtNotif) {
-    mysqli_stmt_bind_param($stmtNotif, "i", $userId);
-    mysqli_stmt_execute($stmtNotif);
-    $dataNotif       = mysqli_fetch_assoc(mysqli_stmt_get_result($stmtNotif));
-    $totalNotifikasi = (int) ($dataNotif['total'] ?? 0);
-    mysqli_stmt_close($stmtNotif);
-}
-
-function cekTabelAda(mysqli $conn, string $namaTabel): bool
-{
-    $namaAman = mysqli_real_escape_string($conn, $namaTabel);
-    $res = mysqli_query($conn, "SHOW TABLES LIKE '{$namaAman}'");
-    if (!$res) {
-        return false;
-    }
-    $ada = mysqli_num_rows($res) > 0;
-    mysqli_free_result($res);
-    return $ada;
-}
-
 function resolveStatusProsesRiwayat(string $statusJanji, ?string $statusBayar): array
 {
     $stJ = strtolower(trim($statusJanji));
     $stB = strtolower(trim((string) $statusBayar));
+    $labelBayar = $stB !== '' ? ucwords(str_replace('_', ' ', $stB)) : '-';
 
-    if ($stJ === 'selesai' || in_array($stB, ['lunas', 'selesai', 'dibayar'], true)) {
+    if ($stJ === 'selesai') {
         return [
             'label' => 'Selesai',
             'class' => 'status-selesai',
-            'bayar' => $stB !== '' ? ucwords(str_replace('_', ' ', $stB)) : 'Lunas',
+            'bayar' => $stB !== '' ? $labelBayar : 'Lunas',
         ];
     }
 
@@ -80,7 +52,7 @@ function resolveStatusProsesRiwayat(string $statusJanji, ?string $statusBayar): 
         return [
             'label' => 'Menunggu Pembayaran',
             'class' => 'status-menunggu',
-            'bayar' => $stB !== '' ? ucwords(str_replace('_', ' ', $stB)) : 'Belum Bayar',
+            'bayar' => $stB !== '' ? $labelBayar : 'Belum Bayar',
         ];
     }
 
@@ -88,7 +60,7 @@ function resolveStatusProsesRiwayat(string $statusJanji, ?string $statusBayar): 
         return [
             'label' => 'Menunggu Obat',
             'class' => 'status-disetujui',
-            'bayar' => $stB !== '' ? ucwords(str_replace('_', ' ', $stB)) : 'Menunggu Proses Resep',
+            'bayar' => $stB !== '' ? $labelBayar : 'Menunggu Proses Resep',
         ];
     }
 
@@ -111,11 +83,9 @@ function resolveStatusProsesRiwayat(string $statusJanji, ?string $statusBayar): 
     return [
         'label' => ucwords(str_replace('_', ' ', $stJ ?: 'selesai')),
         'class' => 'status-disetujui',
-        'bayar' => $stB !== '' ? ucwords(str_replace('_', ' ', $stB)) : '-',
+        'bayar' => $labelBayar,
     ];
 }
-
-$adaPembayaran = cekTabelAda($conn, 'pembayaran');
 
 $allowedStatus = [
     'menunggu_obat',
@@ -133,48 +103,36 @@ if (!in_array($statusFilter, $allowedStatus, true)) {
     $statusFilter = '';
 }
 
-function hitungRiwayatPasien(mysqli $conn, int $pasienId, string $extraWhere = ''): int
-{
-    if ($pasienId < 1) {
-        return 0;
+$totalRiwayat       = 0;
+$totalMenungguObat  = 0;
+$totalMenungguBayar = 0;
+$totalSelesaiBayar  = 0;
+
+if ($pasienId > 0) {
+    $stmtStat = mysqli_prepare(
+        $conn,
+        "SELECT
+            COUNT(*) AS total_riwayat,
+            SUM(CASE WHEN status = 'menunggu_obat' THEN 1 ELSE 0 END) AS total_obat,
+            SUM(CASE WHEN status = 'menunggu_pembayaran' THEN 1 ELSE 0 END) AS total_bayar,
+            SUM(CASE WHEN status = 'selesai' THEN 1 ELSE 0 END) AS total_selesai
+         FROM janji_temu
+         WHERE pasien_id = ?
+           AND status IN ('menunggu_obat', 'menunggu_pembayaran', 'selesai', 'ditolak', 'dibatalkan')"
+    );
+    if ($stmtStat) {
+        mysqli_stmt_bind_param($stmtStat, "i", $pasienId);
+        mysqli_stmt_execute($stmtStat);
+        $rowStat = mysqli_fetch_assoc(mysqli_stmt_get_result($stmtStat));
+        if ($rowStat) {
+            $totalRiwayat       = (int) ($rowStat['total_riwayat'] ?? 0);
+            $totalMenungguObat  = (int) ($rowStat['total_obat'] ?? 0);
+            $totalMenungguBayar = (int) ($rowStat['total_bayar'] ?? 0);
+            $totalSelesaiBayar  = (int) ($rowStat['total_selesai'] ?? 0);
+        }
+        mysqli_stmt_close($stmtStat);
     }
-    $sql = "SELECT COUNT(*) AS total
-            FROM janji_temu
-            WHERE pasien_id = " . (int) $pasienId . "
-              AND status IN ('menunggu_obat', 'menunggu_pembayaran', 'selesai', 'ditolak', 'dibatalkan')";
-    if ($extraWhere !== '') {
-        $sql .= " AND " . $extraWhere;
-    }
-    $res = mysqli_query($conn, $sql);
-    if (!$res) {
-        return 0;
-    }
-    $data = mysqli_fetch_assoc($res);
-    return (int) ($data['total'] ?? 0);
 }
-
-$totalRiwayat       = hitungRiwayatPasien($conn, $pasienId);
-$totalMenungguObat  = hitungRiwayatPasien($conn, $pasienId, "status = 'menunggu_obat'");
-$totalMenungguBayar = hitungRiwayatPasien($conn, $pasienId, "status = 'menunggu_pembayaran'");
-$totalSelesaiBayar  = hitungRiwayatPasien($conn, $pasienId, "status = 'selesai'");
-
-$selectBayar = $adaPembayaran
-    ? "COALESCE(pb.jumlah, 0) AS jumlah_bayar,
-        COALESCE(pb.biaya_pemeriksaan, 0) AS biaya_pemeriksaan,
-        COALESCE(pb.biaya_obat, 0) AS biaya_obat,
-        pb.metode_pembayaran,
-        pb.status AS status_pembayaran,
-        pb.tanggal_pembayaran"
-    : "0 AS jumlah_bayar,
-        0 AS biaya_pemeriksaan,
-        0 AS biaya_obat,
-        NULL AS metode_pembayaran,
-        NULL AS status_pembayaran,
-        NULL AS tanggal_pembayaran";
-
-$joinBayar = $adaPembayaran
-    ? "LEFT JOIN pembayaran pb ON pb.janji_temu_id = j.id"
-    : "";
 
 $riwayatStatusesSql = "'menunggu_obat', 'menunggu_pembayaran', 'selesai', 'ditolak', 'dibatalkan'";
 
@@ -214,11 +172,16 @@ $sql = "
         d.nama_dokter,
         d.spesialisasi_id,
         s.nama_spesialisasi,
-        {$selectBayar}
+        COALESCE(pb.jumlah, 0) AS jumlah_bayar,
+        COALESCE(pb.biaya_pemeriksaan, 0) AS biaya_pemeriksaan,
+        COALESCE(pb.biaya_obat, 0) AS biaya_obat,
+        pb.metode_pembayaran,
+        pb.status AS status_pembayaran,
+        pb.tanggal_pembayaran
     FROM janji_temu j
     INNER JOIN dokter d ON j.dokter_id = d.id
     LEFT JOIN spesialisasi s ON d.spesialisasi_id = s.id
-    {$joinBayar}
+    LEFT JOIN pembayaran pb ON pb.janji_temu_id = j.id
     WHERE " . implode(" AND ", $where) . "
     ORDER BY
         j.tanggal_kunjungan DESC,
@@ -226,16 +189,21 @@ $sql = "
         j.id DESC
 ";
 
-$stmt = mysqli_prepare($conn, $sql);
-if ($stmt && $pasienId > 0) {
-    mysqli_stmt_bind_param($stmt, $types, ...$params);
-    mysqli_stmt_execute($stmt);
-    $result = mysqli_stmt_get_result($stmt);
-} else {
-    $result = false;
+$daftarRiwayat = [];
+if ($pasienId > 0) {
+    $stmt = mysqli_prepare($conn, $sql);
+    if ($stmt) {
+        mysqli_stmt_bind_param($stmt, $types, ...$params);
+        mysqli_stmt_execute($stmt);
+        $resData = mysqli_stmt_get_result($stmt);
+        while ($resData && ($row = mysqli_fetch_assoc($resData))) {
+            $daftarRiwayat[] = $row;
+        }
+        mysqli_stmt_close($stmt);
+    }
 }
 
-$jumlahTampil = $result ? mysqli_num_rows($result) : 0;
+$jumlahTampil = count($daftarRiwayat);
 
 $petaKodeSpesialisasi = function_exists('bangunPetaKodeSpesialisasi')
     ? bangunPetaKodeSpesialisasi($conn)
@@ -336,7 +304,7 @@ $petaKodeSpesialisasi = function_exists('bangunPetaKodeSpesialisasi')
                                 type="text"
                                 name="search"
                                 placeholder="Nama dokter, spesialisasi, atau keluhan..."
-                                value="<?= htmlspecialchars($search); ?>"
+                                value="<?= htmlspecialchars($search, ENT_QUOTES, 'UTF-8'); ?>"
                             >
                         </div>
                     </div>
@@ -359,7 +327,7 @@ $petaKodeSpesialisasi = function_exists('bangunPetaKodeSpesialisasi')
                             type="date"
                             name="tanggal"
                             class="form-control"
-                            value="<?= htmlspecialchars($tanggalFilter); ?>"
+                            value="<?= htmlspecialchars($tanggalFilter, ENT_QUOTES, 'UTF-8'); ?>"
                         >
                     </div>
 
@@ -390,9 +358,9 @@ $petaKodeSpesialisasi = function_exists('bangunPetaKodeSpesialisasi')
                         </tr>
                     </thead>
                     <tbody>
-                        <?php if ($result && $jumlahTampil > 0): ?>
+                        <?php if ($jumlahTampil > 0): ?>
                             <?php $no = 1; ?>
-                            <?php while ($row = mysqli_fetch_assoc($result)): ?>
+                            <?php foreach ($daftarRiwayat as $row): ?>
                                 <?php
                                 $infoStatus = resolveStatusProsesRiwayat(
                                     (string) ($row['status'] ?? ''),
@@ -433,8 +401,8 @@ $petaKodeSpesialisasi = function_exists('bangunPetaKodeSpesialisasi')
                                     <td><span class="number-cell"><?= $no++; ?></span></td>
                                     <td>
                                         <span class="badge bg-light text-dark border px-2 py-2 d-inline-flex align-items-center gap-1">
-                                            <i class="bi <?= htmlspecialchars($ikonSp); ?>"></i>
-                                            <strong><?= htmlspecialchars($kodeAntrean); ?></strong>
+                                            <i class="bi <?= htmlspecialchars($ikonSp, ENT_QUOTES, 'UTF-8'); ?>"></i>
+                                            <strong><?= htmlspecialchars($kodeAntrean, ENT_QUOTES, 'UTF-8'); ?></strong>
                                         </span>
                                     </td>
                                     <td>
@@ -443,25 +411,25 @@ $petaKodeSpesialisasi = function_exists('bangunPetaKodeSpesialisasi')
                                                 <i class="bi bi-person-badge-fill"></i>
                                             </div>
                                             <div>
-                                                <strong><?= htmlspecialchars($row['nama_dokter'] ?? '-'); ?></strong>
+                                                <strong><?= htmlspecialchars($row['nama_dokter'] ?? '-', ENT_QUOTES, 'UTF-8'); ?></strong>
                                                 <span>
-                                                    <i class="bi <?= htmlspecialchars($ikonSp); ?> me-1"></i>
-                                                    <?= htmlspecialchars($namaSp); ?>
+                                                    <i class="bi <?= htmlspecialchars($ikonSp, ENT_QUOTES, 'UTF-8'); ?> me-1"></i>
+                                                    <?= htmlspecialchars($namaSp, ENT_QUOTES, 'UTF-8'); ?>
                                                 </span>
                                             </div>
                                         </div>
                                     </td>
                                     <td>
-                                        <strong class="d-block"><?= htmlspecialchars($tglFmt); ?></strong>
-                                        <small class="text-muted"><?= htmlspecialchars($jamFmt); ?> WIB</small>
+                                        <strong class="d-block"><?= htmlspecialchars($tglFmt, ENT_QUOTES, 'UTF-8'); ?></strong>
+                                        <small class="text-muted"><?= htmlspecialchars($jamFmt, ENT_QUOTES, 'UTF-8'); ?> WIB</small>
                                     </td>
-                                    <td><?= htmlspecialchars($row['keluhan'] ?: '-'); ?></td>
+                                    <td><?= htmlspecialchars($row['keluhan'] ?: '-', ENT_QUOTES, 'UTF-8'); ?></td>
                                     <td>
                                         <?php if ($jumlahBayar > 0 || $biayaPeriksa > 0 || $biayaObat > 0): ?>
                                             <strong class="d-block">Rp <?= number_format($jumlahBayar, 0, ',', '.'); ?></strong>
                                             <small class="text-muted d-block">
-                                                <?= htmlspecialchars($infoStatus['bayar']); ?>
-                                                <?= $metodeBayar !== '' ? ' &bull; ' . htmlspecialchars($metodeBayar) : ''; ?>
+                                                <?= htmlspecialchars($infoStatus['bayar'], ENT_QUOTES, 'UTF-8'); ?>
+                                                <?= $metodeBayar !== '' ? ' &bull; ' . htmlspecialchars($metodeBayar, ENT_QUOTES, 'UTF-8') : ''; ?>
                                             </small>
                                             <small class="text-muted">
                                                 Periksa: Rp <?= number_format($biayaPeriksa, 0, ',', '.'); ?> |
@@ -469,16 +437,16 @@ $petaKodeSpesialisasi = function_exists('bangunPetaKodeSpesialisasi')
                                             </small>
                                         <?php else: ?>
                                             <span class="text-muted small d-block">-</span>
-                                            <small class="text-muted"><?= htmlspecialchars($infoStatus['bayar']); ?></small>
+                                            <small class="text-muted"><?= htmlspecialchars($infoStatus['bayar'], ENT_QUOTES, 'UTF-8'); ?></small>
                                         <?php endif; ?>
                                     </td>
                                     <td>
-                                        <span class="status <?= htmlspecialchars($infoStatus['class']); ?>">
-                                            <?= htmlspecialchars($infoStatus['label']); ?>
+                                        <span class="status <?= htmlspecialchars($infoStatus['class'], ENT_QUOTES, 'UTF-8'); ?>">
+                                            <?= htmlspecialchars($infoStatus['label'], ENT_QUOTES, 'UTF-8'); ?>
                                         </span>
                                     </td>
                                 </tr>
-                            <?php endwhile; ?>
+                            <?php endforeach; ?>
                         <?php else: ?>
                             <tr>
                                 <td colspan="7">
@@ -506,9 +474,4 @@ $petaKodeSpesialisasi = function_exists('bangunPetaKodeSpesialisasi')
 
 </main>
 
-<?php
-if (isset($stmt) && $stmt instanceof mysqli_stmt) {
-    mysqli_stmt_close($stmt);
-}
-require_once __DIR__ . '/../layouts/footer.php';
-?>
+<?php require_once __DIR__ . '/../layouts/footer.php'; ?>

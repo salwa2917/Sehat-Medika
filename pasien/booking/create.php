@@ -62,23 +62,6 @@ if ($stmtPasien) {
 }
 $pasienId = (int) ($pasien['id'] ?? 0);
 
-// NOTIFIKASI BELUM DIBACA
-$totalNotifikasi = 0;
-$stmtNotif = mysqli_prepare(
-    $conn,
-    "SELECT COUNT(*) AS total
-     FROM notifikasi
-     WHERE user_id = ?
-     AND status = 'belum_dibaca'"
-);
-if ($stmtNotif) {
-    mysqli_stmt_bind_param($stmtNotif, "i", $userId);
-    mysqli_stmt_execute($stmtNotif);
-    $dataNotif = mysqli_fetch_assoc(mysqli_stmt_get_result($stmtNotif));
-    $totalNotifikasi = (int) ($dataNotif['total'] ?? 0);
-    mysqli_stmt_close($stmtNotif);
-}
-
 // DAFTAR DOKTER YANG MASIH MEMILIKI BOOKING AKTIF KHUSUS UNTUK PASIEN LOGIN INI
 $dokterDibookingIds = [];
 if ($pasienId > 0) {
@@ -342,21 +325,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 }
                 $newId = mysqli_insert_id($conn);
                 mysqli_stmt_close($stmtInsert);
-
-                $pesanNotif = "Pengajuan booking kunjungan tanggal " . date('d-m-Y', strtotime($tanggalKunjungan)) . " pukul " . substr($jamKunjungan, 0, 5) . " WIB berhasil dikirim dan menunggu konfirmasi.";
-                $stmtInsNotif = mysqli_prepare(
-                    $conn,
-                    "INSERT INTO notifikasi (user_id, judul, pesan, status)
-                     VALUES (?, 'Booking Dokter Diajukan', ?, 'belum_dibaca')"
-                );
-                if ($stmtInsNotif) {
-                    mysqli_stmt_bind_param($stmtInsNotif, "is", $userId, $pesanNotif);
-                    if (!mysqli_stmt_execute($stmtInsNotif)) {
-                        mysqli_stmt_close($stmtInsNotif);
-                        throw new Exception('Gagal menyimpan notifikasi.');
-                    }
-                    mysqli_stmt_close($stmtInsNotif);
-                }
 
                 mysqli_commit($conn);
 

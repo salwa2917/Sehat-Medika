@@ -42,6 +42,9 @@ unset($_SESSION['login_sukses']);
 $baseUrl = defined('BASE_URL') ? rtrim((string) BASE_URL, '/') : '';
 $activeMenu = 'dashboard';
 $extraCss = $baseUrl . '/assets/css/admin/dashboard.css';
+$extraJs  = $baseUrl . '/assets/js/lihat-semua.js';
+
+$tanggalHariIni = date('Y-m-d');
 
 $labelStatusMap = [
     'menunggu'             => 'Menunggu',
@@ -95,10 +98,11 @@ if ($dokterId > 0) {
         "SELECT COUNT(*) AS total
          FROM janji_temu
          WHERE dokter_id = ?
-           AND status IN ('menunggu', 'disetujui', 'menunggu_pemeriksaan', 'sedang_diperiksa', 'menunggu_obat', 'menunggu_pembayaran')"
+           AND tanggal_kunjungan = ?
+           AND status IN ('disetujui', 'menunggu_pemeriksaan', 'sedang_diperiksa')"
     );
     if ($stmtMenunggu) {
-        mysqli_stmt_bind_param($stmtMenunggu, "i", $dokterId);
+        mysqli_stmt_bind_param($stmtMenunggu, "is", $dokterId, $tanggalHariIni);
         mysqli_stmt_execute($stmtMenunggu);
         $rowMenunggu = mysqli_fetch_assoc(mysqli_stmt_get_result($stmtMenunggu));
         $menungguPemeriksaan = (int) ($rowMenunggu['total'] ?? 0);
@@ -134,21 +138,36 @@ if ($dokterId > 0) {
         mysqli_stmt_close($stmtJadwal);
     }
 
+    // Tanggal kunjungan sesuai hari ini, status 'disetujui' / 'menunggu_pemeriksaan' / 'sedang_diperiksa'
+    // Prioritas utama (0): sudah ada pemeriksaan_awal (paling atas), lalu status 'disetujui' (1)
     $stmtDaftar = mysqli_prepare(
         $conn,
         "SELECT
             jt.id,
             jt.status,
-            u.nama AS nama_pasien
+            jt.tanggal_kunjungan,
+            jt.jam_kunjungan,
+            u.nama AS nama_pasien,
+            pa.id AS pemeriksaan_awal_id,
+            pa.tekanan_darah,
+            pa.suhu_tubuh,
+            pa.berat_badan,
+            CASE
+                WHEN pa.id IS NOT NULL THEN 0
+                ELSE 1
+            END AS prioritas_awal
          FROM janji_temu jt
+         LEFT JOIN pemeriksaan_awal pa ON pa.janji_temu_id = jt.id
          INNER JOIN pasien p ON jt.pasien_id = p.id
          INNER JOIN users u ON p.user_id = u.id
          WHERE jt.dokter_id = ?
-         ORDER BY jt.tanggal_kunjungan DESC, jt.jam_kunjungan DESC, jt.id DESC
-         LIMIT 10"
+           AND jt.tanggal_kunjungan = ?
+           AND jt.status IN ('disetujui', 'menunggu_pemeriksaan', 'sedang_diperiksa')
+         ORDER BY prioritas_awal ASC, jt.jam_kunjungan ASC, jt.id ASC
+         LIMIT 15"
     );
     if ($stmtDaftar) {
-        mysqli_stmt_bind_param($stmtDaftar, "i", $dokterId);
+        mysqli_stmt_bind_param($stmtDaftar, "is", $dokterId, $tanggalHariIni);
         mysqli_stmt_execute($stmtDaftar);
         $resDaftar = mysqli_stmt_get_result($stmtDaftar);
         while ($resDaftar && ($rowDaftar = mysqli_fetch_assoc($resDaftar))) {
@@ -158,24 +177,9 @@ if ($dokterId > 0) {
     }
 }
 
-$userId = (int) ($_SESSION['user_id'] ?? 0);
-$totalNotifikasi = 0;
-
-$stmtNotif = mysqli_prepare(
-    $conn,
-    "SELECT COUNT(*) AS total
-     FROM notifikasi
-     WHERE user_id = ? AND status = 'belum_dibaca'"
-);
-if ($stmtNotif) {
-    mysqli_stmt_bind_param($stmtNotif, "i", $userId);
-    mysqli_stmt_execute($stmtNotif);
-    $dataNotif = mysqli_fetch_assoc(mysqli_stmt_get_result($stmtNotif));
-    $totalNotifikasi = (int) ($dataNotif['total'] ?? 0);
-    mysqli_stmt_close($stmtNotif);
-}
-
 $namaDokterTampil = (string) ($_SESSION['nama'] ?? 'Dokter');
+$batasAwal = 5;
+$totalDataPeriksa = count($daftarPasienPeriksa);
 
 ?>
 
@@ -267,11 +271,36 @@ $namaDokterTampil = (string) ($_SESSION['nama'] ?? 'Dokter');
 
         <div class="content-card mb-4 fade-up">
 
-            <div class="content-card-header">
+            <div class="content-card-header d-flex justify-content-between align-items-center flex-wrap gap-2">
                 <div>
                     <h5>Pasien yang perlu diperiksa</h5>
-                    <p>Daftar pasien beserta status pemeriksaan terkini.</p>
+                    <p id="subPasienPeriksa" data-total="<?= $totalDataPeriksa; ?>">
+                        <?php if ($totalDataPeriksa > $batasAwal): ?>
+                            Menampilkan <?= $batasAwal; ?> dari <?= $totalDataPeriksa; ?> pasien hari ini (<?= date('d-m-Y', strtotime($tanggalHariIni)); ?>)
+                        <?php else: ?>
+                            Jadwal hari ini (<?= date('d-m-Y', strtotime($tanggalHariIni)); ?>).
+                        <?php endif; ?>
+                    </p>
                 </div>
+
+                <?php if ($totalDataPeriksa > $batasAwal): ?>
+                    <a
+                        href="#"
+                        id="btnLihatSemuaJanji"
+                        class="btn-view"
+                        data-toggle-rows="1"
+                        data-target-rows=".janji-extra-row"
+                        data-subjudul-id="subPasienPeriksa"
+                        data-limit-awal="<?= $batasAwal; ?>"
+                        data-total="<?= $totalDataPeriksa; ?>"
+                        data-expanded="0"
+                        data-teks-semua="Menampilkan semua ({total}) pasien hari ini (<?= date('d-m-Y', strtotime($tanggalHariIni)); ?>)"
+                        data-teks-ringkas="Menampilkan <?= $batasAwal; ?> dari {total} pasien hari ini (<?= date('d-m-Y', strtotime($tanggalHariIni)); ?>)"
+                    >
+                        Lihat Semua
+                        <i class="bi bi-arrow-right"></i>
+                    </a>
+                <?php endif; ?>
             </div>
 
             <div class="table-responsive">
@@ -279,20 +308,47 @@ $namaDokterTampil = (string) ($_SESSION['nama'] ?? 'Dokter');
                     <thead>
                         <tr>
                             <th>Pasien</th>
+                            <th>Pemeriksaan Awal</th>
                             <th>Status</th>
                         </tr>
                     </thead>
                     <tbody>
                         <?php if (!empty($daftarPasienPeriksa)): ?>
-                            <?php foreach ($daftarPasienPeriksa as $item): ?>
+                            <?php foreach ($daftarPasienPeriksa as $index => $item): ?>
                                 <?php
-                                $statusDb = strtolower(trim((string) ($item['status'] ?? 'menunggu')));
+                                $isExtra = $index >= $batasAwal;
+                                $sudahAwal = !empty($item['pemeriksaan_awal_id']);
+                                $statusDb = strtolower(trim((string) ($item['status'] ?? 'disetujui')));
                                 $teksStatus = $labelStatusMap[$statusDb] ?? ucwords(str_replace('_', ' ', $statusDb));
                                 $kelasBadge = $warnaStatusMap[$statusDb] ?? 'status-badge warning';
+
+                                $vitalParts = [];
+                                if (!empty($item['tekanan_darah'])) {
+                                    $vitalParts[] = 'TD: ' . $item['tekanan_darah'];
+                                }
+                                if (!empty($item['suhu_tubuh']) && (float) $item['suhu_tubuh'] > 0) {
+                                    $vitalParts[] = 'Suhu: ' . $item['suhu_tubuh'] . ' °C';
+                                }
+                                if (!empty($item['berat_badan']) && (float) $item['berat_badan'] > 0) {
+                                    $vitalParts[] = 'BB: ' . $item['berat_badan'] . ' kg';
+                                }
+
+                                if ($sudahAwal) {
+                                    $infoAwal = !empty($vitalParts)
+                                        ? 'Sudah diperiksa awal • ' . implode(' • ', $vitalParts)
+                                        : 'Sudah diperiksa awal';
+                                } else {
+                                    $infoAwal = 'Belum pemeriksaan awal';
+                                }
                                 ?>
-                                <tr>
+                                <tr class="<?= $isExtra ? 'd-none janji-extra-row' : ''; ?>">
                                     <td>
                                         <strong><?= htmlspecialchars($item['nama_pasien'] ?? '-', ENT_QUOTES, 'UTF-8'); ?></strong>
+                                    </td>
+                                    <td>
+                                        <span class="small <?= $sudahAwal ? 'text-dark fw-medium' : 'text-muted'; ?>">
+                                            <?= htmlspecialchars($infoAwal, ENT_QUOTES, 'UTF-8'); ?>
+                                        </span>
                                     </td>
                                     <td>
                                         <span class="<?= htmlspecialchars($kelasBadge, ENT_QUOTES, 'UTF-8'); ?>">
@@ -303,7 +359,7 @@ $namaDokterTampil = (string) ($_SESSION['nama'] ?? 'Dokter');
                             <?php endforeach; ?>
                         <?php else: ?>
                             <tr>
-                                <td colspan="2" class="text-center py-3">Belum ada data pasien yang perlu diperiksa.</td>
+                                <td colspan="3" class="text-center py-3">Belum ada pasien yang perlu diperiksa untuk tanggal <?= date('d-m-Y', strtotime($tanggalHariIni)); ?>.</td>
                             </tr>
                         <?php endif; ?>
                     </tbody>

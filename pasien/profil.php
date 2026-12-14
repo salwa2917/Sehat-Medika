@@ -35,16 +35,37 @@ function ambilKolomTabel(mysqli $conn, string $tabel): array
     return $kolom;
 }
 
-$namaUser         = (string) ($_SESSION['nama'] ?? '');
-$emailUser        = '';
-$passwordHashDb   = '';
-$nik              = '';
-$noHp             = '';
-$jenisKelamin     = '';
-$tanggalLahir     = '';
-$alamat           = '';
-$errors           = [];
-$sukses           = '';
+function getFotoPasienUrl(string $foto, string $baseUrl): string
+{
+    $foto = trim($foto);
+    if ($foto === '') {
+        return '';
+    }
+    if (preg_match('#^https?://#i', $foto)) {
+        return $foto;
+    }
+    $cleanPath = ltrim($foto, '/');
+    if (strpos($cleanPath, 'storage/uploads/pasien/') === 0) {
+        return ($baseUrl !== '' ? $baseUrl : '') . '/' . $cleanPath;
+    }
+    return ($baseUrl !== '' ? $baseUrl : '') . '/storage/uploads/pasien/' . rawurlencode(basename($cleanPath));
+}
+
+$namaUser       = (string) ($_SESSION['nama'] ?? '');
+$emailUser      = '';
+$passwordHashDb = '';
+$nik            = '';
+$noHp           = '';
+$jenisKelamin   = '';
+$tanggalLahir   = '';
+$alamat         = '';
+$fotoLama       = '';
+$kolomUsers     = [];
+$kolomPasien    = [];
+$errors         = [];
+$sukses         = '';
+
+$uploadDir = __DIR__ . '/../storage/uploads/pasien/';
 
 if ($conn instanceof mysqli && $userId > 0) {
     $kolomUsers  = ambilKolomTabel($conn, 'users');
@@ -83,6 +104,7 @@ if ($conn instanceof mysqli && $userId > 0) {
         $jenisKelamin = (string) ($rowP['jenis_kelamin'] ?? '');
         $tanggalLahir = (string) ($rowP['tanggal_lahir'] ?? '');
         $alamat       = (string) ($rowP['alamat'] ?? '');
+        $fotoLama     = (string) ($rowP['foto'] ?? '');
     }
 
     if ($_SERVER['REQUEST_METHOD'] === 'POST') {
@@ -134,8 +156,8 @@ if ($conn instanceof mysqli && $userId > 0) {
 
             if ($passwordBaru === '') {
                 $errors[] = 'Kata sandi baru wajib diisi.';
-            } elseif (strlen($passwordBaru) < 6) {
-                $errors[] = 'Password baru minimal 6 karakter.';
+            } elseif (strlen($passwordBaru) < 8) {
+                $errors[] = 'Password baru minimal 8 karakter.';
             } elseif ($passwordBaru !== $konfirmasiPass) {
                 $errors[] = 'Konfirmasi password baru tidak cocok.';
             }
@@ -164,6 +186,39 @@ if ($conn instanceof mysqli && $userId > 0) {
                     $errors[] = 'NIK sudah terdaftar pada pasien lain.';
                 }
                 mysqli_stmt_close($cekNik);
+            }
+        }
+
+        $namaFileFoto = $fotoLama;
+        $fileTeruploadBaru = null;
+
+        if (
+            empty($errors)
+            && in_array('foto', $kolomPasien, true)
+            && !empty($_FILES['foto']['name'])
+            && (int) $_FILES['foto']['error'] !== UPLOAD_ERR_NO_FILE
+        ) {
+            if ((int) $_FILES['foto']['error'] !== UPLOAD_ERR_OK) {
+                $errors[] = 'Gagal mengunggah foto profil.';
+            } elseif ((int) $_FILES['foto']['size'] > 2 * 1024 * 1024) {
+                $errors[] = 'Ukuran foto maksimal 2 MB.';
+            } else {
+                $ext        = strtolower(pathinfo($_FILES['foto']['name'], PATHINFO_EXTENSION));
+                $allowedExt = ['jpg', 'jpeg', 'png', 'webp'];
+                if (!in_array($ext, $allowedExt, true)) {
+                    $errors[] = 'Format foto harus JPG, JPEG, PNG, atau WEBP.';
+                } else {
+                    if (!is_dir($uploadDir)) {
+                        mkdir($uploadDir, 0775, true);
+                    }
+                    $namaBaru = 'pasien_' . $userId . '_' . time() . '.' . $ext;
+                    if (move_uploaded_file($_FILES['foto']['tmp_name'], $uploadDir . $namaBaru)) {
+                        $fileTeruploadBaru = $namaBaru;
+                        $namaFileFoto      = $namaBaru;
+                    } else {
+                        $errors[] = 'Gagal menyimpan file foto profil.';
+                    }
+                }
             }
         }
 
@@ -242,6 +297,11 @@ if ($conn instanceof mysqli && $userId > 0) {
                             $typesP .= "s";
                             $valP[]  = $alamatInput !== '' ? $alamatInput : null;
                         }
+                        if (in_array('foto', $kolomPasien, true) && $fileTeruploadBaru !== null) {
+                            $setP[]  = "foto = ?";
+                            $typesP .= "s";
+                            $valP[]  = $namaFileFoto;
+                        }
 
                         if (!empty($setP)) {
                             $typesP .= "i";
@@ -293,6 +353,12 @@ if ($conn instanceof mysqli && $userId > 0) {
                             $typesIns .= "s";
                             $valIns[]  = $alamatInput !== '' ? $alamatInput : null;
                         }
+                        if (in_array('foto', $kolomPasien, true) && $fileTeruploadBaru !== null) {
+                            $insCols[] = "foto";
+                            $insPh[]   = "?";
+                            $typesIns .= "s";
+                            $valIns[]  = $namaFileFoto;
+                        }
 
                         $stmtInsP = mysqli_prepare(
                             $conn,
@@ -312,25 +378,38 @@ if ($conn instanceof mysqli && $userId > 0) {
 
                 mysqli_commit($conn);
 
+                if ($fileTeruploadBaru !== null && $fotoLama !== '') {
+                    $fotoLamaPath = $uploadDir . basename($fotoLama);
+                    if (is_file($fotoLamaPath) && basename($fotoLama) !== $fileTeruploadBaru) {
+                        @unlink($fotoLamaPath);
+                    }
+                }
+
                 if ($inginUbahPassword && isset($hashPass)) {
                     $passwordHashDb = $hashPass;
                 }
                 $_SESSION['nama'] = $namaInput;
-                $namaUser     = $namaInput;
-                $emailUser    = $emailInput;
-                $nik          = $nikInput;
-                $noHp         = $hpInput;
-                $jenisKelamin = $jkInput;
-                $tanggalLahir = $tglLahirInput;
-                $alamat       = $alamatInput;
-                $sukses       = 'Profil Anda berhasil diperbarui.';
+                $namaUser         = $namaInput;
+                $emailUser        = $emailInput;
+                $nik              = $nikInput;
+                $noHp             = $hpInput;
+                $jenisKelamin     = $jkInput;
+                $tanggalLahir     = $tglLahirInput;
+                $alamat           = $alamatInput;
+                $fotoLama         = $namaFileFoto;
+                $sukses           = 'Profil pasien berhasil diperbarui.';
             } catch (Throwable $e) {
                 mysqli_rollback($conn);
+                if ($fileTeruploadBaru !== null && is_file($uploadDir . $fileTeruploadBaru)) {
+                    @unlink($uploadDir . $fileTeruploadBaru);
+                }
                 $errors[] = $e->getMessage() ?: 'Terjadi kesalahan saat menyimpan profil.';
             }
         }
     }
 }
+
+$fotoUrl = getFotoPasienUrl($fotoLama, $baseUrl);
 
 require_once __DIR__ . '/../layouts/header.php';
 require_once __DIR__ . '/../layouts/sidebar.php';
@@ -348,7 +427,7 @@ require_once __DIR__ . '/../layouts/sidebar.php';
             <div>
                 <span class="heading-label">INFORMASI AKUN</span>
                 <h2>Profil Pasien</h2>
-                <p>Kelola informasi akun, data diri pasien, dan keamanan kata sandi Anda.</p>
+                <p>Kelola informasi akun, foto profil, data diri pasien, dan keamanan kata sandi Anda.</p>
             </div>
         </div>
 
@@ -372,16 +451,56 @@ require_once __DIR__ . '/../layouts/sidebar.php';
         <?php endif; ?>
 
         <div class="form-card mb-4 fade-up">
-            <form method="POST" action="">
+            <form method="POST" action="" enctype="multipart/form-data">
                 <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($csrfToken); ?>">
 
                 <div class="form-section">
                     <div class="form-section-title">
-                        <i class="bi bi-person-lock"></i>
-                        <h6>Informasi Akun</h6>
+                        <i class="bi bi-person-badge"></i>
+                        <h6>Foto &amp; Informasi Akun</h6>
                     </div>
 
-                    <div class="row g-3">
+                    <div class="row g-3 align-items-center mb-2">
+                        <div class="col-auto">
+                            <div id="fotoPreviewBox" class="rounded-circle overflow-hidden border d-flex align-items-center justify-content-center bg-light" style="width: 96px; height: 96px;">
+                                <?php if ($fotoUrl !== ''): ?>
+                                    <img
+                                        id="fotoPreviewImg"
+                                        src="<?= htmlspecialchars($fotoUrl); ?>"
+                                        alt="Foto <?= htmlspecialchars($namaUser); ?>"
+                                        style="width: 100%; height: 100%; object-fit: cover;"
+                                        onerror="this.style.display='none'; document.getElementById('fotoFallbackIcon').classList.remove('d-none');"
+                                    >
+                                    <i id="fotoFallbackIcon" class="bi bi-person-fill text-primary d-none" style="font-size: 2.5rem;"></i>
+                                <?php else: ?>
+                                    <img
+                                        id="fotoPreviewImg"
+                                        src=""
+                                        alt="Preview Foto"
+                                        class="d-none"
+                                        style="width: 100%; height: 100%; object-fit: cover;"
+                                    >
+                                    <i id="fotoFallbackIcon" class="bi bi-person-fill text-primary" style="font-size: 2.5rem;"></i>
+                                <?php endif; ?>
+                            </div>
+                        </div>
+
+                        <?php if (!empty($kolomPasien) && in_array('foto', $kolomPasien, true)): ?>
+                            <div class="col">
+                                <label for="foto" class="form-label">Foto Profil Pasien</label>
+                                <input
+                                    type="file"
+                                    name="foto"
+                                    id="foto"
+                                    class="form-control"
+                                    accept=".jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp"
+                                >
+                                <small class="form-text">Format JPG, PNG, atau WEBP. Maksimal 2 MB.</small>
+                            </div>
+                        <?php endif; ?>
+                    </div>
+
+                    <div class="row g-3 mt-1">
                         <div class="col-md-6">
                             <label for="nama" class="form-label">Nama Lengkap <span class="text-danger">*</span></label>
                             <input
@@ -415,19 +534,21 @@ require_once __DIR__ . '/../layouts/sidebar.php';
                     </div>
 
                     <div class="row g-3">
-                        <div class="col-md-6">
-                            <label for="nik" class="form-label">NIK</label>
-                            <input
-                                type="text"
-                                name="nik"
-                                id="nik"
-                                class="form-control"
-                                maxlength="16"
-                                inputmode="numeric"
-                                placeholder="16 digit NIK"
-                                value="<?= htmlspecialchars($nik); ?>"
-                            >
-                        </div>
+                        <?php if (!empty($kolomPasien) && in_array('nik', $kolomPasien, true)): ?>
+                            <div class="col-md-6">
+                                <label for="nik" class="form-label">NIK</label>
+                                <input
+                                    type="text"
+                                    name="nik"
+                                    id="nik"
+                                    class="form-control"
+                                    maxlength="16"
+                                    inputmode="numeric"
+                                    placeholder="16 digit NIK"
+                                    value="<?= htmlspecialchars($nik); ?>"
+                                >
+                            </div>
+                        <?php endif; ?>
 
                         <div class="col-md-6">
                             <label for="no_hp" class="form-label">No. HP / Telepon</label>
@@ -441,61 +562,67 @@ require_once __DIR__ . '/../layouts/sidebar.php';
                             >
                         </div>
 
-                        <div class="col-md-6">
-                            <label class="form-label d-block">Jenis Kelamin</label>
-                            <div class="jk-radio-group">
-                                <label class="jk-radio-option" for="profil_jk_laki">
-                                    <input
-                                        type="radio"
-                                        name="jenis_kelamin"
-                                        id="profil_jk_laki"
-                                        value="Laki-laki"
-                                        <?= $jenisKelamin === 'Laki-laki' ? 'checked' : ''; ?>
-                                    >
-                                    <span class="jk-radio-card">
-                                        <i class="bi bi-gender-male"></i>
-                                        <span>Laki-laki</span>
-                                    </span>
-                                </label>
+                        <?php if (!empty($kolomPasien) && in_array('jenis_kelamin', $kolomPasien, true)): ?>
+                            <div class="col-md-6">
+                                <label class="form-label d-block">Jenis Kelamin</label>
+                                <div class="jk-radio-group">
+                                    <label class="jk-radio-option" for="profil_jk_laki">
+                                        <input
+                                            type="radio"
+                                            name="jenis_kelamin"
+                                            id="profil_jk_laki"
+                                            value="Laki-laki"
+                                            <?= $jenisKelamin === 'Laki-laki' ? 'checked' : ''; ?>
+                                        >
+                                        <span class="jk-radio-card">
+                                            <i class="bi bi-gender-male"></i>
+                                            <span>Laki-laki</span>
+                                        </span>
+                                    </label>
 
-                                <label class="jk-radio-option" for="profil_jk_perempuan">
-                                    <input
-                                        type="radio"
-                                        name="jenis_kelamin"
-                                        id="profil_jk_perempuan"
-                                        value="Perempuan"
-                                        <?= $jenisKelamin === 'Perempuan' ? 'checked' : ''; ?>
-                                    >
-                                    <span class="jk-radio-card">
-                                        <i class="bi bi-gender-female"></i>
-                                        <span>Perempuan</span>
-                                    </span>
-                                </label>
+                                    <label class="jk-radio-option" for="profil_jk_perempuan">
+                                        <input
+                                            type="radio"
+                                            name="jenis_kelamin"
+                                            id="profil_jk_perempuan"
+                                            value="Perempuan"
+                                            <?= $jenisKelamin === 'Perempuan' ? 'checked' : ''; ?>
+                                        >
+                                        <span class="jk-radio-card">
+                                            <i class="bi bi-gender-female"></i>
+                                            <span>Perempuan</span>
+                                        </span>
+                                    </label>
+                                </div>
                             </div>
-                        </div>
+                        <?php endif; ?>
 
-                        <div class="col-md-6">
-                            <label for="tanggal_lahir" class="form-label">Tanggal Lahir</label>
-                            <input
-                                type="date"
-                                name="tanggal_lahir"
-                                id="tanggal_lahir"
-                                class="form-control"
-                                max="<?= date('Y-m-d'); ?>"
-                                value="<?= htmlspecialchars($tanggalLahir); ?>"
-                            >
-                        </div>
+                        <?php if (!empty($kolomPasien) && in_array('tanggal_lahir', $kolomPasien, true)): ?>
+                            <div class="col-md-6">
+                                <label for="tanggal_lahir" class="form-label">Tanggal Lahir</label>
+                                <input
+                                    type="date"
+                                    name="tanggal_lahir"
+                                    id="tanggal_lahir"
+                                    class="form-control"
+                                    max="<?= date('Y-m-d'); ?>"
+                                    value="<?= htmlspecialchars($tanggalLahir); ?>"
+                                >
+                            </div>
+                        <?php endif; ?>
 
-                        <div class="col-12">
-                            <label for="alamat" class="form-label">Alamat Lengkap</label>
-                            <textarea
-                                name="alamat"
-                                id="alamat"
-                                class="form-control"
-                                rows="3"
-                                placeholder="Masukkan alamat lengkap Anda"
-                            ><?= htmlspecialchars($alamat); ?></textarea>
-                        </div>
+                        <?php if (!empty($kolomPasien) && in_array('alamat', $kolomPasien, true)): ?>
+                            <div class="col-12">
+                                <label for="alamat" class="form-label">Alamat Lengkap</label>
+                                <textarea
+                                    name="alamat"
+                                    id="alamat"
+                                    class="form-control"
+                                    rows="3"
+                                    placeholder="Masukkan alamat lengkap Anda"
+                                ><?= htmlspecialchars($alamat); ?></textarea>
+                            </div>
+                        <?php endif; ?>
                     </div>
                 </div>
 
@@ -546,7 +673,7 @@ require_once __DIR__ . '/../layouts/sidebar.php';
                                     <i class="bi bi-eye"></i>
                                 </button>
                             </div>
-                            <small class="form-text">Minimal 6 karakter.</small>
+                            <small class="form-text">Minimal 8 karakter.</small>
                         </div>
 
                         <div class="col-md-4">
@@ -590,4 +717,32 @@ require_once __DIR__ . '/../layouts/sidebar.php';
 </main>
 
 <script src="<?= htmlspecialchars($baseUrl); ?>/assets/js/show-password.js"></script>
+<script>
+document.addEventListener('DOMContentLoaded', function () {
+    const inputFoto = document.getElementById('foto');
+    const previewImg = document.getElementById('fotoPreviewImg');
+    const fallbackIcon = document.getElementById('fotoFallbackIcon');
+
+    if (inputFoto && previewImg) {
+        inputFoto.addEventListener('change', function () {
+            const file = this.files && this.files[0];
+            if (!file) return;
+
+            const fileReaderClass = window['FileReader'];
+            if (typeof fileReaderClass !== 'function') return;
+
+            const reader = new fileReaderClass();
+            reader.onload = function (e) {
+                previewImg.src = e.target.result;
+                previewImg.classList.remove('d-none');
+                previewImg.style.display = 'block';
+                if (fallbackIcon) {
+                    fallbackIcon.classList.add('d-none');
+                }
+            };
+            reader.readAsDataURL(file);
+        });
+    }
+});
+</script>
 <?php require_once __DIR__ . '/../layouts/footer.php'; ?>

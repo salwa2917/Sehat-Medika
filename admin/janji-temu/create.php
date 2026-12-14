@@ -39,25 +39,6 @@ mysqli_query(
      WHERE status = 'tidak_tersedia'"
 );
 
-// NOTIFIKASI BELUM DIBACA
-$userId = (int) ($_SESSION['user_id'] ?? 0);
-$totalNotifikasi = 0;
-
-$stmtNotif = mysqli_prepare(
-    $conn,
-    "SELECT COUNT(*) AS total
-     FROM notifikasi
-     WHERE user_id = ? AND status = 'belum_dibaca'"
-);
-
-if ($stmtNotif) {
-    mysqli_stmt_bind_param($stmtNotif, "i", $userId);
-    mysqli_stmt_execute($stmtNotif);
-    $dataNotif = mysqli_fetch_assoc(mysqli_stmt_get_result($stmtNotif));
-    $totalNotifikasi = (int) ($dataNotif['total'] ?? 0);
-    mysqli_stmt_close($stmtNotif);
-}
-
 // PETA DOKTER YANG MASIH DIBOOKING PER MASING-MASING PASIEN
 $dokterDibookingPerPasien = [];
 $queryDokterBooked = mysqli_query(
@@ -218,7 +199,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         if (!$jadwalDipilih) {
             $error = 'Jadwal praktik tidak ditemukan.';
         } elseif ((int) $jadwalDipilih['dokter_id'] !== $dokter_id) {
-            $error = 'Jadwal praktik harus milik dokter yang sama dengan dokter yang dipilih.';
+            $error = 'Jadwal praktik harus sesuai dengan dokter yang dipilih.';
         } elseif (($jadwalDipilih['status'] ?? '') !== 'tersedia') {
             $error = 'Jadwal praktik tersebut sedang tidak tersedia.';
         } else {
@@ -234,18 +215,18 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $jamValidFormat = $jamObj && $jamObj->format('H:i') === $jam_input;
 
             if ($nomorHariTarget === 0) {
-                $error = 'Hari jadwal praktik tidak valid.';
+                $error = 'Hari jadwal praktik tidak sesuai.';
             } elseif (!$tglValidFormat) {
-                $error = 'Format tanggal kunjungan tidak valid.';
+                $error = 'Format tanggal kunjungan tidak sesuai.';
             } elseif ($tanggal_kunjungan < date('Y-m-d')) {
-                $error = 'Tanggal kunjungan tidak boleh kurang dari hari ini.';
+                $error = 'Tanggal kunjungan tidak boleh lebih awal dari hari ini.';
             } elseif ((int) date('N', strtotime($tanggal_kunjungan)) !== $nomorHariTarget) {
                 $hariDipilihLabel = $mapHari[(int) date('N', strtotime($tanggal_kunjungan))] ?? '';
-                $error = "Tanggal yang dipilih jatuh pada hari {$hariDipilihLabel}. Pilih tanggal yang jatuh pada hari {$hariJadwal}.";
+                $error = "Tanggal tersebut jatuh pada hari {$hariDipilihLabel}, silakan pilih tanggal pada hari {$hariJadwal}.";
             } elseif (!$jamValidFormat) {
-                $error = 'Format jam kunjungan tidak valid.';
+                $error = 'Format jam kunjungan tidak sesuai.';
             } elseif ($jam_input < $jamMulaiNorm || $jam_input > $jamSelesaiNorm) {
-                $error = "Jam kunjungan harus berada dalam rentang jadwal praktik ({$jamMulaiNorm} - {$jamSelesaiNorm} WIB).";
+                $error = "Jam kunjungan harus berada di antara jam praktik ({$jamMulaiNorm} - {$jamSelesaiNorm} WIB).";
             } else {
                 $jam_kunjungan = $jam_input;
             }
@@ -360,7 +341,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         } catch (Throwable $e) {
             mysqli_rollback($conn);
             if ($e->getMessage() === 'DOKTER_SUDAH_DIBOOKING') {
-                $error = 'Pasien tersebut sudah memiliki booking aktif dengan dokter ini.';
+                $error = 'Pasien sudah memiliki janji temu aktif dengan dokter ini..';
             } elseif ($e->getMessage() === 'KUOTA_PENUH') {
                 $error = 'Kuota pasien pada jadwal dan tanggal tersebut sudah penuh.';
             } else {
@@ -400,7 +381,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
                 <span class="heading-label d-block">MANAJEMEN DATA</span>
                 <h2>Tambah Janji Temu</h2>
-                <p>Daftarkan jadwal kunjungan pasien baru ke dokter yang tersedia.</p>
+                <p>Buat jadwal kunjungan pasien baru dengan dokter yang tersedia.</p>
             </div>
         </div>
 
@@ -410,12 +391,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 <div class="form-section">
                     <div class="form-section-title">
                         <i class="bi bi-calendar-plus"></i>
-                        <h6>Informasi Janji Temu</h6>
+                        <h6>Data Janji Temu</h6>
                     </div>
 
                     <div class="row g-3">
                         <div class="col-md-6">
-                            <label class="form-label">Pasien</label>
+                            <label class="form-label">Pasien <span class="text-danger">*</span></label>
                             <select
                                 name="pasien_id"
                                 id="selectPasien"
@@ -437,7 +418,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                         </div>
 
                         <div class="col-md-6">
-                            <label class="form-label">Dokter</label>
+                            <label class="form-label">Dokter <span class="text-danger">*</span></label>
                             <select name="dokter_id" id="selectDokter" class="form-select" required>
                                 <option value="">Pilih dokter</option>
                                 <?php foreach ($dokterList as $d): ?>
@@ -458,7 +439,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                         </div>
 
                         <div class="col-md-6">
-                            <label class="form-label">Jadwal Praktik</label>
+                            <label class="form-label">Jadwal Praktik <span class="text-danger">*</span></label>
                             <select
                                 name="jadwal_id"
                                 id="selectJadwal"
@@ -493,7 +474,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                                 <?php endforeach; ?>
                             </select>
                             <small class="form-text text-muted" id="infoJadwalDipilih">
-                                Pilih dokter terlebih dahulu agar jadwal yang tampil sesuai dokternya.
+                                Pilih dokter terlebih dahulu agar jadwal yang muncul sesuai.
                             </small>
                         </div>
 
@@ -506,13 +487,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                                 value="Disetujui"
                                 readonly
                             >
-                            <small class="form-text text-muted">
-                                Janji temu yang dibuat oleh admin otomatis berstatus Disetujui.
-                            </small>
                         </div>
 
                         <div class="col-md-6">
-                            <label class="form-label">Tanggal Kunjungan</label>
+                            <label class="form-label">Tanggal Kunjungan <span class="text-danger">*</span></label>
                             <input
                                 type="date"
                                 name="tanggal_kunjungan"
@@ -523,7 +501,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                                 required
                             >
                             <small class="form-text text-muted" id="infoHariTanggal">
-                                Pilih jadwal praktik terlebih dahulu untuk menentukan hari kunjungan.
+                                Pilih jadwal praktik terlebih dahulu untuk menyesuaikan hari pemeriksaan.
                             </small>
                             <div class="mt-1">
                                 <small class="form-text fw-semibold" id="infoSisaKuota"></small>
@@ -531,7 +509,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                         </div>
 
                         <div class="col-md-6">
-                            <label class="form-label">Jam Kunjungan</label>
+                            <label class="form-label">Jam Kunjungan <span class="text-danger">*</span></label>
                             <input
                                 type="time"
                                 name="jam_kunjungan"
@@ -541,17 +519,18 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                                 required
                             >
                             <small class="form-text text-muted" id="infoRentangJam">
-                                Pilih jadwal praktik terlebih dahulu untuk melihat rentang jam.
+                                Pilih jadwal praktik terlebih dahulu untuk melihat jam praktik.
                             </small>
                         </div>
 
                         <div class="col-12">
-                            <label class="form-label">Keluhan Pasien (Opsional)</label>
+                            <label class="form-label">Keluhan Pasien <span class="text-danger">*</span></label>
                             <textarea
                                 name="keluhan"
                                 class="form-control"
                                 rows="3"
-                                placeholder="Tuliskan keluhan awal atau gejala yang dirasakan pasien..."
+                                placeholder="Tuliskan keluhan atau gejala yang dirasakan pasien..."
+                                required
                             ><?= htmlspecialchars($_POST['keluhan'] ?? ''); ?></textarea>
                         </div>
 

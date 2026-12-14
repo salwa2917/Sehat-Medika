@@ -46,15 +46,13 @@ $sql = "
         u.email AS email_pasien,
         d.nama_dokter,
         d.spesialisasi_id,
-        s.nama_spesialisasi,
-        ua.nama AS nama_admin
+        s.nama_spesialisasi
     FROM pemeriksaan_awal pa
     INNER JOIN janji_temu jt ON jt.id = pa.janji_temu_id
     INNER JOIN pasien p ON p.id = jt.pasien_id
     INNER JOIN users u ON u.id = p.user_id
     LEFT JOIN dokter d ON d.id = jt.dokter_id
     LEFT JOIN spesialisasi s ON s.id = d.spesialisasi_id
-    LEFT JOIN users ua ON ua.id = pa.admin_id
     WHERE pa.janji_temu_id = ? OR pa.id = ?
     ORDER BY (pa.janji_temu_id = ?) DESC
     LIMIT 1
@@ -125,6 +123,22 @@ if ($pasienId > 0) {
         $stmtAlergi->close();
     }
 }
+
+$statusJanji = strtolower(trim((string) ($data['status_janji'] ?? 'menunggu')));
+$labelStatusJanji = ucwords(str_replace('_', ' ', $statusJanji));
+
+$statusPillStyle = 'background:#FFF4E5;color:#C87D12;';
+$statusIconClass = 'bi-hourglass-split';
+if (in_array($statusJanji, ['disetujui', 'selesai', 'terlaksana'], true)) {
+    $statusPillStyle = 'background:#E6F7EE;color:#1E8E5A;';
+    $statusIconClass = 'bi-check-circle-fill';
+} elseif (in_array($statusJanji, ['ditolak', 'dibatalkan'], true)) {
+    $statusPillStyle = 'background:#FDECEC;color:#D64550;';
+    $statusIconClass = 'bi-x-circle-fill';
+}
+
+$tglDicatat = !empty($data['created_at']) ? date('d-m-Y', strtotime($data['created_at'])) : '-';
+$jamDicatat = !empty($data['created_at']) ? date('H:i', strtotime($data['created_at'])) . ' WIB' : '-';
 ?>
 
 <?php require_once __DIR__ . '/../../layouts/header.php'; ?>
@@ -148,37 +162,70 @@ if ($pasienId > 0) {
                     </a>
 
                     <span class="heading-label d-block">INFORMASI PEMERIKSAAN AWAL</span>
-                    <h2><?= htmlspecialchars($data['nama_pasien']); ?></h2>
-                    <p>Detail hasil pemeriksaan awal pasien sebelum konsultasi dokter.</p>
+                    <h2>Detail Pemeriksaan Awal</h2>
+                    <p>Hasil pemeriksaan awal pasien sebelum konsultasi dokter.</p>
                 </div>
             </div>
 
             <div class="detail-card fade-up">
 
-                <div class="detail-header">
-                    <div class="detail-avatar">
-                        <i class="bi <?= htmlspecialchars($ikonSp); ?>"></i>
+                <div class="detail-header d-flex flex-wrap justify-content-between align-items-center gap-3">
+                    <div class="d-flex align-items-center gap-3">
+                        <div class="detail-avatar">
+                            <i class="bi <?= htmlspecialchars($ikonSp); ?>"></i>
+                        </div>
+
+                        <div>
+                            <h5 class="mb-1"><?= htmlspecialchars($data['nama_pasien']); ?></h5>
+                            <p class="mb-0"><?= htmlspecialchars($namaSp); ?></p>
+                        </div>
                     </div>
 
                     <div>
-                        <h5><?= htmlspecialchars($data['nama_pasien']); ?></h5>
-                        <p>
-                            No. Antrean: <strong><?= htmlspecialchars($kodeAntrean); ?></strong>
-                            &bull;
-                            NIK: <?= htmlspecialchars($data['NIK'] ?? '-'); ?>
-                            &bull;
-                            Dicatat pada <?= date('d-m-Y H:i', strtotime($data['created_at'])); ?> WIB
-                        </p>
+                        <span
+                            class="d-inline-flex align-items-center gap-1 px-3 py-2 fw-semibold"
+                            style="border-radius:999px;font-size:12.5px;<?= $statusPillStyle; ?>"
+                        >
+                            <i class="bi <?= htmlspecialchars($statusIconClass); ?>"></i>
+                            <?= htmlspecialchars($labelStatusJanji); ?>
+                        </span>
                     </div>
                 </div>
 
                 <div class="detail-grid">
                     <div class="detail-item">
                         <label>Nomor Antrean</label>
-                        <strong>
-                            <i class="bi <?= htmlspecialchars($ikonSp); ?> me-1"></i>
-                            <?= htmlspecialchars($kodeAntrean); ?>
-                        </strong>
+                        <strong><?= htmlspecialchars($kodeAntrean); ?></strong>
+                    </div>
+
+                    <div class="detail-item">
+                        <label>NIK</label>
+                        <strong><?= htmlspecialchars($data['NIK'] ?? '-'); ?></strong>
+                    </div>
+
+                    <div class="detail-item">
+                        <label>Email Pasien</label>
+                        <strong><?= htmlspecialchars($data['email_pasien'] ?: '-'); ?></strong>
+                    </div>
+
+                    <div class="detail-item">
+                        <label>Nomor HP Pasien</label>
+                        <strong><?= htmlspecialchars($data['no_hp'] ?: '-'); ?></strong>
+                    </div>
+
+                    <div class="detail-item">
+                        <label>Tanggal Kunjungan</label>
+                        <strong><?= htmlspecialchars(date('d-m-Y', strtotime($data['tanggal_kunjungan']))); ?></strong>
+                    </div>
+
+                    <div class="detail-item">
+                        <label>Jam Kunjungan</label>
+                        <strong><?= htmlspecialchars(substr((string) $data['jam_kunjungan'], 0, 5)); ?> WIB</strong>
+                    </div>
+
+                    <div class="detail-item">
+                        <label>Dokter Tujuan</label>
+                        <strong><?= htmlspecialchars($data['nama_dokter'] ?? '-'); ?></strong>
                     </div>
 
                     <div class="detail-item">
@@ -197,38 +244,13 @@ if ($pasienId > 0) {
                     </div>
 
                     <div class="detail-item">
-                        <label>Petugas / Admin Pencatat</label>
-                        <strong><?= htmlspecialchars($data['nama_admin'] ?? '-'); ?></strong>
+                        <label>Tanggal Dicatat</label>
+                        <strong><?= htmlspecialchars($tglDicatat); ?></strong>
                     </div>
 
                     <div class="detail-item">
-                        <label>Dokter Tujuan</label>
-                        <strong><?= htmlspecialchars($data['nama_dokter'] ?? '-'); ?></strong>
-                    </div>
-
-                    <div class="detail-item">
-                        <label>Spesialisasi</label>
-                        <strong>
-                            <i class="bi <?= htmlspecialchars($ikonSp); ?> me-1"></i>
-                            <?= htmlspecialchars($namaSp); ?>
-                        </strong>
-                    </div>
-
-                    <div class="detail-item">
-                        <label>Tanggal &amp; Jam Kunjungan</label>
-                        <strong>
-                            <?= date('d-m-Y', strtotime($data['tanggal_kunjungan'])); ?>
-                            &bull;
-                            <?= htmlspecialchars(substr((string) $data['jam_kunjungan'], 0, 5)); ?> WIB
-                        </strong>
-                    </div>
-
-                    <div class="detail-item">
-                        <label>Kontak Pasien</label>
-                        <strong>
-                            <?= htmlspecialchars($data['email_pasien'] ?: '-'); ?>
-                            <?= !empty($data['no_hp']) ? ' &bull; ' . htmlspecialchars($data['no_hp']) : ''; ?>
-                        </strong>
+                        <label>Jam Dicatat</label>
+                        <strong><?= htmlspecialchars($jamDicatat); ?></strong>
                     </div>
 
                     <div class="detail-item full-width">

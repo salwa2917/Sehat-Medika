@@ -39,7 +39,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $status = $_POST['status'] ?? 'tersedia';
 
     if (!$dokter_id || $dokter_id < 1) {
-        $error = 'Dokter wajib dipilih.';
+        $error = 'Silakan pilih dokter terlebih dahulu.';
     } elseif (!in_array($hari, $daftarHari, true)) {
         $error = 'Hari praktik tidak valid.';
     } elseif ($jam_mulai === '' || $jam_selesai === '') {
@@ -49,7 +49,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     } elseif ($kuota === false || $kuota === null || $kuota < 1) {
         $error = 'Kuota pasien minimal 1.';
     } elseif (!in_array($status, ['tersedia', 'tidak_tersedia'], true)) {
-        $error = 'Status jadwal tidak valid.';
+        $error = 'Pilihan status jadwal tidak sesuai.';
     }
 
     // CEK DOKTER VALID
@@ -76,7 +76,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         mysqli_stmt_bind_param($cekBentrok, "isss", $dokter_id, $hari, $jam_selesai, $jam_mulai);
         mysqli_stmt_execute($cekBentrok);
         if (mysqli_stmt_get_result($cekBentrok)->num_rows > 0) {
-            $error = 'Jadwal bertabrakan dengan jadwal dokter lain pada hari dan rentang jam tersebut.';
+            $error = 'Jadwal bentrok dengan jadwal dokter lain pada hari dan rentang waktu yang sama.';
         }
         mysqli_stmt_close($cekBentrok);
     }
@@ -110,7 +110,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         }
 
         mysqli_stmt_close($stmt);
-        $error = 'Jadwal dokter gagal disimpan. Silakan coba lagi.';
+        $error = 'Jadwal dokter gagal disimpan. Silakan coba kembali.';
     }
 
     if ($error !== '') {

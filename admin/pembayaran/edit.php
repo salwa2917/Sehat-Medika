@@ -21,6 +21,7 @@ if (!$id || $id < 1) {
 }
 
 $activeMenu = 'pembayaran';
+$userId = (int) ($_SESSION['user_id'] ?? 0);
 
 $stmt = mysqli_prepare($conn, "
     SELECT
@@ -98,30 +99,11 @@ if ($janjiIdData > 0) {
     }
 }
 
-// NOTIFIKASI BELUM DIBACA
-$userId = (int) ($_SESSION['user_id'] ?? 0);
-$totalNotifikasi = 0;
-
-$stmtNotif = mysqli_prepare(
-    $conn,
-    "SELECT COUNT(*) AS total
-     FROM notifikasi
-     WHERE user_id = ? AND status = 'belum_dibaca'"
-);
-if ($stmtNotif) {
-    mysqli_stmt_bind_param($stmtNotif, "i", $userId);
-    mysqli_stmt_execute($stmtNotif);
-    $dataNotif = mysqli_fetch_assoc(mysqli_stmt_get_result($stmtNotif));
-    $totalNotifikasi = (int) ($dataNotif['total'] ?? 0);
-    mysqli_stmt_close($stmtNotif);
-}
-
 $opsiMetode = [
     'transfer' => 'Transfer',
     'debit'    => 'Debit',
     'tunai'    => 'Tunai',
 ];
-$allowedStatus = ['belum_bayar', 'menunggu', 'lunas'];
 $error = '';
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
@@ -133,27 +115,20 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $jumlah = ($biayaPemeriksaan >= 0 && $biayaObat >= 0) ? ($biayaPemeriksaan + $biayaObat) : 0.0;
 
     $metode = strtolower(trim($_POST['metode_pembayaran'] ?? ''));
-    $status = strtolower(trim($_POST['status'] ?? 'belum_bayar'));
+    $status = 'lunas';
 
     if ($biayaPemeriksaan < 0 || $biayaObat < 0) {
         $error = 'Biaya pemeriksaan dan biaya obat tidak boleh bernilai negatif.';
     } elseif ($jumlah <= 0) {
         $error = 'Total pembayaran harus lebih dari 0.';
-    } elseif ($metode !== '' && !array_key_exists($metode, $opsiMetode)) {
-        $error = 'Metode pembayaran tidak valid. Pilih Transfer, Debit, atau Tunai.';
-    } elseif (!in_array($status, $allowedStatus, true)) {
-        $error = 'Status pembayaran tidak valid.';
+    } elseif (!array_key_exists($metode, $opsiMetode)) {
+        $error = 'Silakan pilih metode pembayaran (Transfer, Debit, atau Tunai).';
     } else {
-        $metodeSimpan = $metode !== '' ? $metode : null;
+        $metodeSimpan = $metode;
         $adminSimpan = $userId > 0 ? $userId : null;
-
-        if ($status === 'lunas') {
-            $tanggalBayarSimpan = !empty($pembayaran['tanggal_pembayaran'])
-                ? (string) $pembayaran['tanggal_pembayaran']
-                : date('Y-m-d H:i:s');
-        } else {
-            $tanggalBayarSimpan = null;
-        }
+        $tanggalBayarSimpan = !empty($pembayaran['tanggal_pembayaran'])
+            ? (string) $pembayaran['tanggal_pembayaran']
+            : date('Y-m-d H:i:s');
 
         mysqli_begin_transaction($conn);
 
@@ -195,13 +170,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             mysqli_stmt_close($update);
 
             if ($janjiIdData > 0) {
-                $statusJanjiBaru = ($status === 'lunas') ? 'selesai' : 'menunggu_pembayaran';
                 $updJanji = mysqli_prepare(
                     $conn,
-                    "UPDATE janji_temu SET status = ? WHERE id = ?"
+                    "UPDATE janji_temu SET status = 'selesai' WHERE id = ?"
                 );
                 if ($updJanji) {
-                    mysqli_stmt_bind_param($updJanji, "si", $statusJanjiBaru, $janjiIdData);
+                    mysqli_stmt_bind_param($updJanji, "i", $janjiIdData);
                     mysqli_stmt_execute($updJanji);
                     mysqli_stmt_close($updJanji);
                 }
@@ -211,7 +185,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
             $_SESSION['swal'] = [
                 'title' => 'Berhasil!',
-                'text'  => 'Data pembayaran berhasil diperbarui.',
+                'text'  => 'Data pembayaran lunas berhasil diperbarui.',
                 'icon'  => 'success',
             ];
             header("Location: index.php");
@@ -270,7 +244,7 @@ require_once __DIR__ . '/../../layouts/sidebar.php';
 
                 <span class="heading-label d-block">MANAJEMEN DATA</span>
                 <h2>Edit Pembayaran #<?= (int) $id; ?></h2>
-                <p>Perbarui rincian biaya, metode, atau status transaksi pembayaran.</p>
+                <p>Perbarui rincian biaya atau metode transaksi pembayaran lunas.</p>
             </div>
         </div>
 
@@ -380,9 +354,9 @@ require_once __DIR__ . '/../../layouts/sidebar.php';
                         </div>
 
                         <div class="col-md-6">
-                            <label class="form-label">Metode Pembayaran</label>
-                            <select name="metode_pembayaran" class="form-select">
-                                <option value="">Belum ditentukan</option>
+                            <label class="form-label">Metode Pembayaran <span class="text-danger">*</span></label>
+                            <select name="metode_pembayaran" class="form-select" required>
+                                <option value="">Pilih Metode Pembayaran</option>
                                 <?php foreach ($opsiMetode as $kodeMet => $labelMet): ?>
                                     <option
                                         value="<?= htmlspecialchars($kodeMet); ?>"
@@ -395,13 +369,14 @@ require_once __DIR__ . '/../../layouts/sidebar.php';
                         </div>
 
                         <div class="col-md-6">
-                            <label class="form-label">Status Pembayaran <span class="text-danger">*</span></label>
-                            <?php $statusSaatIni = strtolower(trim((string) ($pembayaran['status'] ?? 'belum_bayar'))); ?>
-                            <select name="status" class="form-select" required>
-                                <option value="belum_bayar" <?= $statusSaatIni === 'belum_bayar' ? 'selected' : ''; ?>>Belum Bayar</option>
-                                <option value="menunggu" <?= $statusSaatIni === 'menunggu' ? 'selected' : ''; ?>>Menunggu</option>
-                                <option value="lunas" <?= $statusSaatIni === 'lunas' ? 'selected' : ''; ?>>Lunas</option>
-                            </select>
+                            <label class="form-label">Status Pembayaran</label>
+                            <input type="hidden" name="status" value="lunas">
+                            <input
+                                type="text"
+                                class="form-control bg-light fw-semibold text-success"
+                                value="Lunas"
+                                readonly
+                            >
                         </div>
                     </div>
                 </div>

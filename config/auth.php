@@ -17,7 +17,7 @@ function daftarRole()
     ];
 }
 
-function halamanDashboard($role)
+function halamanDashboard(string $role): string
 {
     $halaman = [
         'admin'    => '/admin/dashboard.php',
@@ -29,7 +29,7 @@ function halamanDashboard($role)
     return $halaman[$role] ?? '/auth/login.php';
 }
 
-function redirectDashboard($role)
+function redirectDashboard(string $role): never
 {
     if (!in_array($role, daftarRole(), true)) {
         header('Location: ' . BASE_URL . '/auth/login.php');
@@ -56,7 +56,7 @@ function wajibLogin()
     }
 }
 
-function wajibRole($role)
+function wajibRole(string $role): void
 {
     wajibLogin();
 

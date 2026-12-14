@@ -88,24 +88,6 @@ $kodeAntrean = function_exists('formatKodeAntrean')
     )
     : 'A-' . str_pad((string) $janji['id'], 2, '0', STR_PAD_LEFT);
 
-// NOTIFIKASI BELUM DIBACA
-$userId = (int) ($_SESSION['user_id'] ?? 0);
-$totalNotifikasi = 0;
-
-$stmtNotif = mysqli_prepare(
-    $conn,
-    "SELECT COUNT(*) AS total
-     FROM notifikasi
-     WHERE user_id = ? AND status = 'belum_dibaca'"
-);
-if ($stmtNotif) {
-    mysqli_stmt_bind_param($stmtNotif, "i", $userId);
-    mysqli_stmt_execute($stmtNotif);
-    $dataNotif = mysqli_fetch_assoc(mysqli_stmt_get_result($stmtNotif));
-    $totalNotifikasi = (int) ($dataNotif['total'] ?? 0);
-    mysqli_stmt_close($stmtNotif);
-}
-
 $status = $janji['status'] ?? 'menunggu';
 $statusClassMap = [
     'menunggu'   => 'status-menunggu',
@@ -137,14 +119,7 @@ $statusBadgeClass = $statusClassMap[$status] ?? 'status-dibatalkan';
 
                 <span class="heading-label d-block">INFORMASI JANJI TEMU</span>
                 <h2>Detail Janji Temu #<?= (int) $janji['id']; ?></h2>
-                <p>Rincian jadwal, nomor antrean, data pasien, dokter, dan status kunjungan.</p>
-            </div>
-
-            <div class="d-flex gap-2 flex-wrap">
-                <a href="edit.php?id=<?= (int) $janji['id']; ?>" class="btn-primary-custom">
-                    <i class="bi bi-pencil-square"></i>
-                    Kelola / Edit
-                </a>
+                <p>Rincian jadwal, antrean, kontak pasien, dan catatan kunjungan.</p>
             </div>
         </div>
 
@@ -157,67 +132,55 @@ $statusBadgeClass = $statusClassMap[$status] ?? 'status-dibatalkan';
 
                 <div>
                     <h5><?= htmlspecialchars($janji['nama_pasien']); ?> &rarr; <?= htmlspecialchars($janji['nama_dokter']); ?></h5>
-                    <p>
-                        No. Antrean: <strong><?= htmlspecialchars($kodeAntrean); ?></strong>
-                        &bull;
-                        Status:
-                        <span class="status <?= htmlspecialchars($statusBadgeClass); ?>">
-                            <?= htmlspecialchars(ucfirst($status)); ?>
-                        </span>
-                    </p>
+                    <p><?= htmlspecialchars($namaSp); ?></p>
                 </div>
             </div>
 
             <div class="detail-grid">
                 <div class="detail-item">
                     <label>Nomor Antrean</label>
+                    <strong><?= htmlspecialchars($kodeAntrean); ?></strong>
+                </div>
+
+                <div class="detail-item">
+                    <label>Status</label>
+                    <div>
+                        <span class="status <?= htmlspecialchars($statusBadgeClass); ?>">
+                            <?= htmlspecialchars(ucfirst($status)); ?>
+                        </span>
+                    </div>
+                </div>
+
+                <div class="detail-item">
+                    <label>Email Pasien</label>
+                    <strong><?= htmlspecialchars($janji['email_pasien'] ?: '-'); ?></strong>
+                </div>
+
+                <div class="detail-item">
+                    <label>Nomor HP Pasien</label>
+                    <strong><?= htmlspecialchars($janji['hp_pasien'] ?: '-'); ?></strong>
+                </div>
+
+                <div class="detail-item">
+                    <label>Tanggal Kunjungan</label>
+                    <strong><?= htmlspecialchars(date('d-m-Y', strtotime($janji['tanggal_kunjungan']))); ?></strong>
+                </div>
+
+                <div class="detail-item">
+                    <label>Jam Kunjungan</label>
+                    <strong><?= htmlspecialchars(date('H:i', strtotime($janji['jam_kunjungan']))); ?> WIB</strong>
+                </div>
+
+                <div class="detail-item">
+                    <label>Hari Praktik</label>
+                    <strong><?= htmlspecialchars($janji['hari'] ?: '-'); ?></strong>
+                </div>
+
+                <div class="detail-item">
+                    <label>Jam Praktik Dokter</label>
                     <strong>
-                        <i class="bi <?= htmlspecialchars($ikonSp); ?> me-1"></i>
-                        <?= htmlspecialchars($kodeAntrean); ?>
-                    </strong>
-                </div>
-
-                <div class="detail-item">
-                    <label>Nama Pasien</label>
-                    <strong><?= htmlspecialchars($janji['nama_pasien']); ?></strong>
-                </div>
-
-                <div class="detail-item">
-                    <label>Kontak Pasien</label>
-                    <strong>
-                        <?= htmlspecialchars($janji['email_pasien'] ?: '-'); ?>
-                        <?= !empty($janji['hp_pasien']) ? ' &bull; ' . htmlspecialchars($janji['hp_pasien']) : ''; ?>
-                    </strong>
-                </div>
-
-                <div class="detail-item">
-                    <label>Dokter</label>
-                    <strong><?= htmlspecialchars($janji['nama_dokter']); ?></strong>
-                </div>
-
-                <div class="detail-item">
-                    <label>Spesialisasi</label>
-                    <strong>
-                        <i class="bi <?= htmlspecialchars($ikonSp); ?> me-1"></i>
-                        <?= htmlspecialchars($namaSp); ?>
-                    </strong>
-                </div>
-
-                <div class="detail-item">
-                    <label>Tanggal &amp; Jam Kunjungan</label>
-                    <strong>
-                        <?= date('d-m-Y', strtotime($janji['tanggal_kunjungan'])); ?>
-                        &bull;
-                        <?= date('H:i', strtotime($janji['jam_kunjungan'])); ?> WIB
-                    </strong>
-                </div>
-
-                <div class="detail-item">
-                    <label>Jadwal Praktik Terkait</label>
-                    <strong>
-                        <?php if (!empty($janji['hari'])): ?>
-                            <?= htmlspecialchars($janji['hari']); ?>
-                            (<?= htmlspecialchars(substr((string) $janji['jam_mulai'], 0, 5) . ' - ' . substr((string) $janji['jam_selesai'], 0, 5)); ?>)
+                        <?php if (!empty($janji['jam_mulai']) && !empty($janji['jam_selesai'])): ?>
+                            <?= htmlspecialchars(substr((string) $janji['jam_mulai'], 0, 5) . ' - ' . substr((string) $janji['jam_selesai'], 0, 5)); ?> WIB
                         <?php else: ?>
                             -
                         <?php endif; ?>

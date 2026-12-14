@@ -18,8 +18,8 @@ $activeMenu = 'pembayaran';
 // KONVERSI QUERY ?pesan=... LAMA KE $_SESSION['swal'] (JIKA ADA)
 $pesan = $_GET['pesan'] ?? '';
 $daftarPesan = [
-    'ditambah'     => ['Berhasil!', 'Data pembayaran berhasil ditambahkan.', 'success'],
-    'diubah'       => ['Berhasil!', 'Data pembayaran berhasil diperbarui.', 'success'],
+    'ditambah'     => ['Berhasil!', 'Data pembayaran lunas berhasil ditambahkan.', 'success'],
+    'diubah'       => ['Berhasil!', 'Data pembayaran lunas berhasil diperbarui.', 'success'],
     'dihapus'      => ['Terhapus!', 'Data pembayaran berhasil dihapus.', 'success'],
     'sudah_ada'    => ['Sudah Ada', 'Pembayaran untuk janji temu tersebut sudah tersedia.', 'warning'],
     'csrf_invalid' => ['Akses Ditolak', 'Token keamanan tidak valid. Silakan coba lagi.', 'error'],
@@ -68,8 +68,6 @@ $resultSiapBayar = mysqli_query($conn, $sqlSiapBayar);
 $jumlahSiapBayar = $resultSiapBayar ? mysqli_num_rows($resultSiapBayar) : 0;
 
 $keyword = trim($_GET['keyword'] ?? '');
-$statusFilter = trim($_GET['status'] ?? '');
-$allowedStatus = ['belum_bayar', 'menunggu', 'lunas'];
 
 $query = "
     SELECT
@@ -109,12 +107,6 @@ if ($keyword !== '') {
     $types .= 'ss';
 }
 
-if ($statusFilter !== '' && in_array($statusFilter, $allowedStatus, true)) {
-    $query .= " AND pb.status = ?";
-    $params[] = $statusFilter;
-    $types .= 's';
-}
-
 $query .= " ORDER BY pb.id DESC";
 
 $stmt = mysqli_prepare($conn, $query);
@@ -147,7 +139,7 @@ function hitungPembayaran(mysqli $conn, string $where = ''): int
 
 $totalPembayaran = hitungPembayaran($conn);
 $totalLunas = hitungPembayaran($conn, "status = 'lunas'");
-$totalBelumBayar = hitungPembayaran($conn, "status = 'belum_bayar'");
+$totalHariIni = hitungPembayaran($conn, "DATE(tanggal_pembayaran) = CURDATE()");
 
 $totalPendapatan = 0.0;
 $resPendapatan = mysqli_query(
@@ -157,24 +149,6 @@ $resPendapatan = mysqli_query(
 if ($resPendapatan) {
     $rowPendapatan = mysqli_fetch_assoc($resPendapatan);
     $totalPendapatan = (float) ($rowPendapatan['total'] ?? 0);
-}
-
-// NOTIFIKASI BELUM DIBACA
-$userId = (int) ($_SESSION['user_id'] ?? 0);
-$totalNotifikasi = 0;
-
-$stmtNotif = mysqli_prepare(
-    $conn,
-    "SELECT COUNT(*) AS total
-     FROM notifikasi
-     WHERE user_id = ? AND status = 'belum_dibaca'"
-);
-if ($stmtNotif) {
-    mysqli_stmt_bind_param($stmtNotif, "i", $userId);
-    mysqli_stmt_execute($stmtNotif);
-    $dataNotif = mysqli_fetch_assoc(mysqli_stmt_get_result($stmtNotif));
-    $totalNotifikasi = (int) ($dataNotif['total'] ?? 0);
-    mysqli_stmt_close($stmtNotif);
 }
 
 $labelMetode = [
@@ -199,7 +173,7 @@ require_once __DIR__ . '/../../layouts/sidebar.php';
             <div>
                 <span class="heading-label">MANAJEMEN DATA</span>
                 <h2>Data Pembayaran</h2>
-                <p>Kelola transaksi pembayaran pasien Sehat Medika.</p>
+                <p>Kelola transaksi pembayaran lunas pasien Sehat Medika.</p>
             </div>
 
             <a href="create.php" class="btn-primary-custom">
@@ -218,7 +192,7 @@ require_once __DIR__ . '/../../layouts/sidebar.php';
                         </div>
                     </div>
                     <div class="stat-number"><?= number_format($totalPembayaran, 0, ',', '.'); ?></div>
-                    <div class="stat-name">Total Pembayaran</div>
+                    <div class="stat-name">Total Transaksi</div>
                 </div>
             </div>
 
@@ -238,11 +212,11 @@ require_once __DIR__ . '/../../layouts/sidebar.php';
                 <div class="stat-card">
                     <div class="stat-top">
                         <div class="stat-icon orange">
-                            <i class="bi bi-clock-history"></i>
+                            <i class="bi bi-calendar-check"></i>
                         </div>
                     </div>
-                    <div class="stat-number"><?= number_format($totalBelumBayar, 0, ',', '.'); ?></div>
-                    <div class="stat-name">Belum Dibayar</div>
+                    <div class="stat-number"><?= number_format($totalHariIni, 0, ',', '.'); ?></div>
+                    <div class="stat-name">Transaksi Hari Ini</div>
                 </div>
             </div>
 
@@ -264,7 +238,7 @@ require_once __DIR__ . '/../../layouts/sidebar.php';
             <div class="content-card-header">
                 <div>
                     <h5>Antrean Siap Bayar</h5>
-                    <p>Pasien yang resep obatnya sudah selesai diproses apoteker dan siap diinput pembayarannya oleh admin.</p>
+                    <p>Pasien yang resep obatnya sudah selesai diproses apoteker dan siap dibayar lunas di kasir.</p>
                 </div>
 
                 <span class="data-count">
@@ -348,12 +322,12 @@ require_once __DIR__ . '/../../layouts/sidebar.php';
             </div>
         </div>
 
-        <!-- DAFTAR PEMBAYARAN + FILTER & PENCARIAN DALAM SATU KARTU -->
+        <!-- DAFTAR PEMBAYARAN + PENCARIAN DALAM SATU KARTU -->
         <div class="content-card fade-up">
             <div class="content-card-header">
                 <div>
                     <h5>Daftar Pembayaran</h5>
-                    <p>Data transaksi pembayaran pasien.</p>
+                    <p>Riwayat transaksi pembayaran lunas pasien.</p>
                 </div>
 
                 <span class="data-count">
@@ -363,7 +337,7 @@ require_once __DIR__ . '/../../layouts/sidebar.php';
 
             <form method="GET" class="mb-3">
                 <div class="row g-2 align-items-center">
-                    <div class="col-lg-7">
+                    <div class="col-lg-10">
                         <div class="search-box">
                             <i class="bi bi-search"></i>
                             <input
@@ -375,22 +349,13 @@ require_once __DIR__ . '/../../layouts/sidebar.php';
                         </div>
                     </div>
 
-                    <div class="col-lg-3">
-                        <select name="status" class="form-select">
-                            <option value="">Semua Status</option>
-                            <option value="belum_bayar" <?= $statusFilter === 'belum_bayar' ? 'selected' : ''; ?>>Belum Bayar</option>
-                            <option value="menunggu" <?= $statusFilter === 'menunggu' ? 'selected' : ''; ?>>Menunggu</option>
-                            <option value="lunas" <?= $statusFilter === 'lunas' ? 'selected' : ''; ?>>Lunas</option>
-                        </select>
-                    </div>
-
                     <div class="col-lg-2 d-flex gap-2">
                         <button type="submit" class="btn-search w-100 justify-content-center">
                             <i class="bi bi-search"></i>
                             Cari
                         </button>
 
-                        <a href="index.php" class="btn-outline-custom py-2 px-3" title="Reset Filter">
+                        <a href="index.php" class="btn-outline-custom py-2 px-3" title="Reset Pencarian">
                             <i class="bi bi-arrow-clockwise"></i>
                         </a>
                     </div>
@@ -417,16 +382,6 @@ require_once __DIR__ . '/../../layouts/sidebar.php';
                             <?php $no = 1; ?>
                             <?php while ($row = mysqli_fetch_assoc($result)): ?>
                                 <?php
-                                $statusBayar = $row['status'] ?? 'belum_bayar';
-                                $badgeClass = 'status-badge ';
-                                if ($statusBayar === 'lunas') {
-                                    $badgeClass .= 'success';
-                                } elseif ($statusBayar === 'menunggu') {
-                                    $badgeClass .= 'warning';
-                                } else {
-                                    $badgeClass .= 'danger';
-                                }
-
                                 $tglKunjungan = !empty($row['tanggal_kunjungan'])
                                     ? date('d-m-Y', strtotime($row['tanggal_kunjungan']))
                                     : '-';
@@ -494,9 +449,7 @@ require_once __DIR__ . '/../../layouts/sidebar.php';
                                     </td>
 
                                     <td>
-                                        <span class="<?= htmlspecialchars($badgeClass); ?>">
-                                            <?= htmlspecialchars(ucwords(str_replace('_', ' ', $statusBayar))); ?>
-                                        </span>
+                                        <span class="status-badge success">Lunas</span>
                                     </td>
 
                                     <td>
@@ -543,16 +496,16 @@ require_once __DIR__ . '/../../layouts/sidebar.php';
 
                                         <h6>Belum ada data pembayaran</h6>
                                         <p>
-                                            <?php if ($keyword !== '' || $statusFilter !== ''): ?>
-                                                Tidak ada pembayaran yang cocok dengan filter yang dipilih.
+                                            <?php if ($keyword !== ''): ?>
+                                                Tidak ada pembayaran yang cocok dengan kata kunci yang dicari.
                                             <?php else: ?>
-                                                Silakan tambahkan pembayaran untuk janji temu yang telah selesai.
+                                                Silakan tambahkan pembayaran lunas untuk pasien yang siap bayar.
                                             <?php endif; ?>
                                         </p>
 
-                                        <?php if ($keyword !== '' || $statusFilter !== ''): ?>
+                                        <?php if ($keyword !== ''): ?>
                                             <a href="index.php" class="btn-outline-custom">
-                                                Reset Filter
+                                                Reset Pencarian
                                             </a>
                                         <?php else: ?>
                                             <a href="create.php" class="btn-primary-custom">

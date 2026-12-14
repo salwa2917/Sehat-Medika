@@ -14,6 +14,7 @@ unset($_SESSION['login_sukses']);
 $pageTitle  = 'Dashboard Pasien';
 $breadcrumb = 'Ringkasan jadwal kunjungan dan status pelayanan Anda.';
 $activeMenu = 'dashboard';
+$extraJs    = $baseUrl . '/assets/js/lihat-semua.js';
 
 $namaPasien     = (string) ($_SESSION['nama'] ?? 'Pasien');
 $pasienId       = 0;
@@ -163,6 +164,7 @@ if ($conn instanceof mysqli && $userId > 0) {
             mysqli_stmt_close($stmtNext);
         }
 
+        // Hanya tampilkan janji temu aktif (mengecualikan 'selesai', 'ditolak', 'dibatalkan')
         $stmtList = mysqli_prepare(
             $conn,
             "SELECT
@@ -174,8 +176,9 @@ if ($conn instanceof mysqli && $userId > 0) {
                 {$exprSpesial} AS spesialisasi
              FROM janji_temu jt
              {$joinDokter}WHERE jt.pasien_id = ?
+               AND jt.status IN ('menunggu', 'disetujui', 'menunggu_pemeriksaan', 'sedang_diperiksa', 'menunggu_obat', 'menunggu_pembayaran')
              ORDER BY jt.tanggal_kunjungan DESC, jt.jam_kunjungan DESC
-             LIMIT 5"
+             LIMIT 15"
         );
         if ($stmtList) {
             mysqli_stmt_bind_param($stmtList, "i", $pasienId);
@@ -202,6 +205,9 @@ $petaBadgeStatus = [
     'ditolak'              => ['label' => 'Ditolak', 'class' => 'status-ditolak'],
     'dibatalkan'           => ['label' => 'Dibatalkan', 'class' => 'status-dibatalkan'],
 ];
+
+$batasAwal = 5;
+$totalDaftarJanji = count($daftarJanji);
 
 require_once __DIR__ . '/../layouts/header.php';
 require_once __DIR__ . '/../layouts/sidebar.php';
@@ -382,12 +388,33 @@ require_once __DIR__ . '/../layouts/sidebar.php';
             <div class="card-heading">
                 <div>
                     <h5>Janji Temu Terbaru</h5>
-                    <span>5 kunjungan terakhir yang tercatat pada akun Anda</span>
+                    <span id="subJanjiTerbaru" data-total="<?= $totalDaftarJanji; ?>">
+                        <?php if ($totalDaftarJanji > $batasAwal): ?>
+                            Menampilkan <?= $batasAwal; ?> dari <?= $totalDaftarJanji; ?> janji temu aktif
+                        <?php else: ?>
+                            Kunjungan aktif Anda
+                        <?php endif; ?>
+                    </span>
                 </div>
-                <a href="<?= htmlspecialchars($baseUrl, ENT_QUOTES, 'UTF-8'); ?>/pasien/riwayat-pemeriksaan.php" class="btn-view">
-                    Lihat Semua
-                    <i class="bi bi-arrow-right ms-1"></i>
-                </a>
+
+                <?php if ($totalDaftarJanji > $batasAwal): ?>
+                    <a
+                        href="#"
+                        id="btnLihatSemuaJanji"
+                        class="btn-view"
+                        data-toggle-rows="1"
+                        data-target-rows=".janji-extra-row"
+                        data-subjudul-id="subJanjiTerbaru"
+                        data-limit-awal="<?= $batasAwal; ?>"
+                        data-total="<?= $totalDaftarJanji; ?>"
+                        data-expanded="0"
+                        data-teks-semua="Menampilkan semua ({total}) janji temu aktif"
+                        data-teks-ringkas="Menampilkan <?= $batasAwal; ?> dari {total} janji temu aktif"
+                    >
+                        Lihat Semua
+                        <i class="bi bi-arrow-right ms-1"></i>
+                    </a>
+                <?php endif; ?>
             </div>
 
             <div class="table-responsive">
@@ -403,15 +430,16 @@ require_once __DIR__ . '/../layouts/sidebar.php';
                     </thead>
                     <tbody>
                         <?php if (!empty($daftarJanji)): ?>
-                            <?php foreach ($daftarJanji as $item): ?>
+                            <?php foreach ($daftarJanji as $index => $item): ?>
                                 <?php
+                                $isExtra = $index >= $batasAwal;
                                 $st = strtolower(trim((string) ($item['status'] ?? '')));
                                 $badge = $petaBadgeStatus[$st] ?? [
                                     'label' => ucwords(str_replace('_', ' ', $st)),
-                                    'class' => 'status-dibatalkan',
+                                    'class' => 'status-menunggu',
                                 ];
                                 ?>
-                                <tr>
+                                <tr class="<?= $isExtra ? 'd-none janji-extra-row' : ''; ?>">
                                     <td>
                                         <span class="patient-name"><?= htmlspecialchars($item['nama_dokter'], ENT_QUOTES, 'UTF-8'); ?></span>
                                     </td>
@@ -431,7 +459,7 @@ require_once __DIR__ . '/../layouts/sidebar.php';
                             <tr>
                                 <td colspan="5" class="empty-data">
                                     <i class="bi bi-calendar-x fs-3 d-block mb-2"></i>
-                                    Belum ada riwayat janji temu.
+                                    Belum ada janji temu aktif.
                                 </td>
                             </tr>
                         <?php endif; ?>

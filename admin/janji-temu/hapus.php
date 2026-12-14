@@ -57,7 +57,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if (!$janji) {
         $_SESSION['swal'] = [
             'title' => 'Data Tidak Ditemukan',
-            'text'  => 'Data janji temu sudah tidak ada.',
+            'text'  => 'Data janji temu sudah tidak tersedia.',
             'icon'  => 'error',
         ];
         header('Location: index.php');
@@ -122,7 +122,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
         $_SESSION['swal'] = [
             'title' => 'Terhapus!',
-            'text'  => 'Janji temu berhasil dihapus dan status ketersediaan dokter telah diperbarui.',
+            'text'  => 'Janji temu berhasil dihapus dan ketersediaan dokter telah diperbarui.',
             'icon'  => 'success',
         ];
         header('Location: index.php');
@@ -131,7 +131,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         mysqli_rollback($conn);
         $_SESSION['swal'] = [
             'title' => 'Gagal Menghapus',
-            'text'  => 'Terjadi kesalahan saat menghapus data janji temu.',
+            'text'  => 'Terjadi kendala saat menghapus data janji temu. Silakan coba lagi.',
             'icon'  => 'error',
         ];
         header('Location: index.php');
@@ -156,9 +156,9 @@ if (basename($_SERVER['PHP_SELF']) === 'hapus.php') {
                     <i class="bi bi-trash3"></i>
                 </div>
 
-                <h5 class="fw-bold mb-1" id="modalHapusJanjiLabel">Hapus Janji Temu?</h5>
+                <h5 class="fw-bold mb-1" id="modalHapusJanjiLabel">Hapus Janji Temu</h5>
                 <p class="text-muted small mb-4">
-                    Apakah kamu yakin ingin menghapus data janji temu berikut?
+                    Apakah Anda yakin ingin menghapus data janji temu ini?
                 </p>
 
                 <div class="detail-item text-start mb-3">

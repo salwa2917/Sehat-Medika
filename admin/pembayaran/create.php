@@ -10,24 +10,7 @@ if (session_status() === PHP_SESSION_NONE) {
 }
 
 $activeMenu = 'pembayaran';
-
-// NOTIFIKASI BELUM DIBACA
 $userId = (int) ($_SESSION['user_id'] ?? 0);
-$totalNotifikasi = 0;
-
-$stmtNotif = mysqli_prepare(
-    $conn,
-    "SELECT COUNT(*) AS total
-     FROM notifikasi
-     WHERE user_id = ? AND status = 'belum_dibaca'"
-);
-if ($stmtNotif) {
-    mysqli_stmt_bind_param($stmtNotif, "i", $userId);
-    mysqli_stmt_execute($stmtNotif);
-    $dataNotif = mysqli_fetch_assoc(mysqli_stmt_get_result($stmtNotif));
-    $totalNotifikasi = (int) ($dataNotif['total'] ?? 0);
-    mysqli_stmt_close($stmtNotif);
-}
 
 /**
  * Mengambil catatan per obat dari kolom resep_obat.catatan
@@ -131,7 +114,6 @@ if ($resultJanji) {
         $petaBiayaObat[$jid] = (int) round((float) ($rowJ['estimasi_biaya_obat'] ?? 0));
         $catatanObatResep = ekstrakCatatanObatDariResep((string) ($rowJ['catatan_resep'] ?? ''));
 
-        // Ambil semua obat pada resep (baik tersedia maupun tidak tersedia)
         $obatItems = [];
         $stmtObat = mysqli_prepare(
             $conn,
@@ -208,7 +190,6 @@ $opsiMetode = [
     'debit'    => 'Debit',
     'tunai'    => 'Tunai',
 ];
-$allowedStatus = ['belum_bayar', 'menunggu', 'lunas'];
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $janji_temu_id = filter_input(INPUT_POST, 'janji_temu_id', FILTER_VALIDATE_INT);
@@ -221,7 +202,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $jumlah = ($biayaPemeriksaan >= 0 && $biayaObat >= 0) ? ($biayaPemeriksaan + $biayaObat) : 0.0;
 
     $metode = strtolower(trim($_POST['metode_pembayaran'] ?? ''));
-    $status = strtolower(trim($_POST['status'] ?? 'lunas'));
+    $status = 'lunas';
 
     if (!$janji_temu_id || $janji_temu_id <= 0) {
         $error = 'Silakan pilih janji temu.';
@@ -229,10 +210,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $error = 'Biaya pemeriksaan dan biaya obat tidak boleh bernilai negatif.';
     } elseif ($jumlah <= 0) {
         $error = 'Total pembayaran harus lebih dari 0.';
-    } elseif ($metode !== '' && !array_key_exists($metode, $opsiMetode)) {
-        $error = 'Metode pembayaran tidak valid. Pilih Transfer, Debit, atau Tunai.';
-    } elseif (!in_array($status, $allowedStatus, true)) {
-        $error = 'Status pembayaran tidak valid.';
+    } elseif (!array_key_exists($metode, $opsiMetode)) {
+        $error = 'Silakan pilih metode pembayaran (Transfer, Debit, atau Tunai).';
     } else {
         $cek = mysqli_prepare($conn, "
             SELECT jt.id
@@ -258,8 +237,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             if (!$ditemukan) {
                 $error = 'Janji temu tidak ditemukan, belum siap bayar, atau sudah memiliki pembayaran.';
             } else {
-                $metodeSimpan = $metode !== '' ? $metode : null;
-                $tanggalBayarSimpan = ($status === 'lunas') ? date('Y-m-d H:i:s') : null;
+                $metodeSimpan = $metode;
+                $tanggalBayarSimpan = date('Y-m-d H:i:s');
                 $adminSimpan = $userId > 0 ? $userId : null;
 
                 mysqli_begin_transaction($conn);
@@ -298,34 +277,32 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
                     if (!mysqli_stmt_execute($insert)) {
                         mysqli_stmt_close($insert);
-                        throw new Exception('Pembayaran gagal ditambahkan.');
+                        throw new Exception('Pembayaran gagal ditambahkan. Silakan coba kembali.');
                     }
                     mysqli_stmt_close($insert);
 
-                    if ($status === 'lunas') {
-                        $updJanji = mysqli_prepare(
-                            $conn,
-                            "UPDATE janji_temu SET status = 'selesai' WHERE id = ?"
-                        );
-                        if ($updJanji) {
-                            mysqli_stmt_bind_param($updJanji, "i", $janji_temu_id);
-                            mysqli_stmt_execute($updJanji);
-                            mysqli_stmt_close($updJanji);
-                        }
+                    $updJanji = mysqli_prepare(
+                        $conn,
+                        "UPDATE janji_temu SET status = 'selesai' WHERE id = ?"
+                    );
+                    if ($updJanji) {
+                        mysqli_stmt_bind_param($updJanji, "i", $janji_temu_id);
+                        mysqli_stmt_execute($updJanji);
+                        mysqli_stmt_close($updJanji);
                     }
 
                     mysqli_commit($conn);
 
                     $_SESSION['swal'] = [
                         'title' => 'Berhasil!',
-                        'text'  => 'Data pembayaran berhasil ditambahkan.',
+                        'text'  => 'Pembayaran lunas berhasil ditambahkan.',
                         'icon'  => 'success',
                     ];
                     header("Location: index.php");
                     exit;
                 } catch (Throwable $e) {
                     mysqli_rollback($conn);
-                    $error = $e->getMessage() ?: 'Pembayaran gagal ditambahkan.';
+                    $error = $e->getMessage() ?: 'Pembayaran gagal disimpan. Silakan coba kembali.';
                 }
             }
         }
@@ -375,7 +352,7 @@ require_once __DIR__ . '/../../layouts/sidebar.php';
 
                 <span class="heading-label d-block">MANAJEMEN DATA</span>
                 <h2>Tambah Pembayaran</h2>
-                <p>Tambahkan data pembayaran berdasarkan keluhan, pemeriksaan awal, dan resep obat pasien.</p>
+                <p>Catat pembayaran lunas pasien berdasarkan pemeriksaan dan resep obat.</p>
             </div>
         </div>
 
@@ -385,7 +362,7 @@ require_once __DIR__ . '/../../layouts/sidebar.php';
                 <div class="form-section">
                     <div class="form-section-title">
                         <i class="bi bi-credit-card"></i>
-                        <h6>Informasi Pembayaran</h6>
+                        <h6>Data Pembayaran</h6>
                     </div>
 
                     <div class="row g-3">
@@ -525,10 +502,10 @@ require_once __DIR__ . '/../../layouts/sidebar.php';
                         </div>
 
                         <div class="col-md-6">
-                            <label class="form-label">Metode Pembayaran</label>
+                            <label class="form-label">Metode Pembayaran <span class="text-danger">*</span></label>
                             <?php $metodeDipilih = strtolower(trim($_POST['metode_pembayaran'] ?? '')); ?>
-                            <select name="metode_pembayaran" class="form-select">
-                                <option value="">Belum ditentukan</option>
+                            <select name="metode_pembayaran" class="form-select" required>
+                                <option value="">Pilih Metode Pembayaran</option>
                                 <?php foreach ($opsiMetode as $kodeMet => $labelMet): ?>
                                     <option
                                         value="<?= htmlspecialchars($kodeMet); ?>"
@@ -541,16 +518,14 @@ require_once __DIR__ . '/../../layouts/sidebar.php';
                         </div>
 
                         <div class="col-md-6">
-                            <label class="form-label">Status Pembayaran <span class="text-danger">*</span></label>
-                            <?php $statusDipilih = strtolower(trim($_POST['status'] ?? 'lunas')); ?>
-                            <select name="status" class="form-select" required>
-                                <option value="belum_bayar" <?= $statusDipilih === 'belum_bayar' ? 'selected' : ''; ?>>Belum Bayar</option>
-                                <option value="menunggu" <?= $statusDipilih === 'menunggu' ? 'selected' : ''; ?>>Menunggu</option>
-                                <option value="lunas" <?= $statusDipilih === 'lunas' ? 'selected' : ''; ?>>Lunas</option>
-                            </select>
-                            <small class="form-text">
-                                Tanggal pembayaran tercatat otomatis saat status diset Lunas.
-                            </small>
+                            <label class="form-label">Status Pembayaran</label>
+                            <input type="hidden" name="status" value="lunas">
+                            <input
+                                type="text"
+                                class="form-control bg-light fw-semibold text-success"
+                                value="Lunas"
+                                readonly
+                            >
                         </div>
                     </div>
                 </div>
@@ -560,7 +535,7 @@ require_once __DIR__ . '/../../layouts/sidebar.php';
 
                     <button type="submit" class="btn-primary-custom">
                         <i class="bi bi-save"></i>
-                        Simpan Pembayaran
+                        Simpan Pembayaran Lunas
                     </button>
                 </div>
 

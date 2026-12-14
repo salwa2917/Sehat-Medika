@@ -1,4 +1,3 @@
-php
 <?php
 require_once __DIR__ . '/../../config/app.php';
 require_once __DIR__ . '/../../config/auth.php';
@@ -56,7 +55,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if (!$cekJanji) {
         $_SESSION['swal'] = [
             'title' => 'Gagal Memproses',
-            'text'  => 'Terjadi kesalahan saat memeriksa relasi janji temu.',
+            'text'  => 'Terjadi kendala saat memeriksa keterkaitan data janji temu.',
             'icon'  => 'error',
         ];
         header("Location: index.php");

@@ -185,8 +185,8 @@ if ($conn instanceof mysqli && $userId > 0) {
 
             if ($passwordBaru === '') {
                 $errors[] = 'Kata sandi baru wajib diisi.';
-            } elseif (strlen($passwordBaru) < 6) {
-                $errors[] = 'Password baru minimal 6 karakter.';
+            } elseif (strlen($passwordBaru) < 8) {
+                $errors[] = 'Password baru minimal 8 karakter.';
             } elseif ($passwordBaru !== $konfirmasiPass) {
                 $errors[] = 'Konfirmasi password baru tidak cocok.';
             }
@@ -628,7 +628,7 @@ require_once __DIR__ . '/../layouts/sidebar.php';
                                     <i class="bi bi-eye"></i>
                                 </button>
                             </div>
-                            <small class="form-text">Minimal 6 karakter.</small>
+                            <small class="form-text">Minimal 8 karakter.</small>
                         </div>
 
                         <div class="col-md-4">

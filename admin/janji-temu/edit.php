@@ -199,25 +199,6 @@ if ($stmtRekapKuota) {
     mysqli_stmt_close($stmtRekapKuota);
 }
 
-// NOTIFIKASI BELUM DIBACA ADMIN
-$userId = (int) ($_SESSION['user_id'] ?? 0);
-$totalNotifikasi = 0;
-
-$stmtNotifCount = mysqli_prepare(
-    $conn,
-    "SELECT COUNT(*) AS total
-     FROM notifikasi
-     WHERE user_id = ? AND status = 'belum_dibaca'"
-);
-
-if ($stmtNotifCount) {
-    mysqli_stmt_bind_param($stmtNotifCount, "i", $userId);
-    mysqli_stmt_execute($stmtNotifCount);
-    $dataNotifCount = mysqli_fetch_assoc(mysqli_stmt_get_result($stmtNotifCount));
-    $totalNotifikasi = (int) ($dataNotifCount['total'] ?? 0);
-    mysqli_stmt_close($stmtNotifCount);
-}
-
 $pasienId = (int) ($janji['pasien_id'] ?? $janji['id_pasien'] ?? 0);
 $dokterId = (int) ($janji['dokter_id'] ?? $janji['id_dokter'] ?? 0);
 $dokterLamaId = $dokterId;
@@ -468,66 +449,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             }
             mysqli_stmt_close($update);
 
-            $stmtDok = mysqli_prepare($conn, "SELECT nama_dokter FROM dokter WHERE id = ?");
-            $namaDokterBaru = $janji['nama_dokter'];
-            if ($stmtDok) {
-                mysqli_stmt_bind_param($stmtDok, "i", $dokterBaru);
-                mysqli_stmt_execute($stmtDok);
-                $dataDok = mysqli_fetch_assoc(mysqli_stmt_get_result($stmtDok));
-                if (!empty($dataDok['nama_dokter'])) {
-                    $namaDokterBaru = $dataDok['nama_dokter'];
-                }
-                mysqli_stmt_close($stmtDok);
-            }
-
-            $judul = '';
-            $pesanNotif = '';
-            $tglLabel = date('d-m-Y', strtotime($tanggalBaru));
-            $jamLabel = date('H:i', strtotime($jamSimpan));
-
-            if ($statusBaru === 'disetujui') {
-                $judul = 'Janji Temu Disetujui';
-                $pesanNotif = "Janji temu Anda dengan {$namaDokterBaru} pada {$tglLabel} pukul {$jamLabel} WIB telah disetujui.";
-            } elseif ($statusBaru === 'ditolak') {
-                $judul = 'Janji Temu Ditolak';
-                $pesanNotif = "Janji temu Anda dengan {$namaDokterBaru} pada {$tglLabel} tidak dapat diproses."
-                    . ($catatanBaru !== '' ? " Alasan: {$catatanBaru}" : '');
-            } elseif ($statusBaru === 'dibatalkan') {
-                $judul = 'Janji Temu Dibatalkan';
-                $pesanNotif = "Janji temu Anda dengan {$namaDokterBaru} pada {$tglLabel} telah dibatalkan.";
-            } elseif ($statusBaru === 'selesai') {
-                $judul = 'Kunjungan Selesai';
-                $pesanNotif = "Kunjungan Anda dengan {$namaDokterBaru} pada {$tglLabel} telah ditandai sebagai selesai.";
-            }
-
-            if ($judul !== '') {
-                $stmtUser = mysqli_prepare($conn, "SELECT user_id FROM pasien WHERE id = ?");
-                if ($stmtUser) {
-                    mysqli_stmt_bind_param($stmtUser, "i", $pasienBaru);
-                    mysqli_stmt_execute($stmtUser);
-                    $dataUser = mysqli_fetch_assoc(mysqli_stmt_get_result($stmtUser));
-                    mysqli_stmt_close($stmtUser);
-
-                    if ($dataUser && !empty($dataUser['user_id'])) {
-                        $userIdPasien = (int) $dataUser['user_id'];
-                        $stmtInsertNotif = mysqli_prepare(
-                            $conn,
-                            "INSERT INTO notifikasi (user_id, judul, pesan, status)
-                             VALUES (?, ?, ?, 'belum_dibaca')"
-                        );
-
-                        if ($stmtInsertNotif) {
-                            mysqli_stmt_bind_param($stmtInsertNotif, "iss", $userIdPasien, $judul, $pesanNotif);
-                            if (!mysqli_stmt_execute($stmtInsertNotif)) {
-                                mysqli_stmt_close($stmtInsertNotif);
-                                throw new Exception('Gagal mengirim notifikasi ke pasien.');
-                            }
-                            mysqli_stmt_close($stmtInsertNotif);
-                        }
-                    }
-                }
-            }
-
             mysqli_commit($conn);
             $_SESSION['swal'] = [
                 'title' => 'Berhasil!',
@@ -609,14 +530,7 @@ $statusBadgeClass = $statusClassMap[$status] ?? 'status-dibatalkan';
 
                 <span class="heading-label d-block">MANAJEMEN DATA</span>
                 <h2>Kelola Janji Temu #<?= (int) $id; ?></h2>
-                <p>Perbarui ringkasan jadwal, status, dan catatan admin untuk janji temu pasien.</p>
-            </div>
-
-            <div class="d-flex gap-2 flex-wrap">
-                <a href="show.php?id=<?= (int) $id; ?>" class="btn-outline-custom">
-                    <i class="bi bi-eye"></i>
-                    Detail
-                </a>
+                <p>Perbarui jadwal, status, dan catatan admin untuk janji temu pasien.</p>
             </div>
         </div>
 
@@ -684,7 +598,7 @@ $statusBadgeClass = $statusClassMap[$status] ?? 'status-dibatalkan';
                                         <?php endforeach; ?>
                                     </select>
                                     <small class="form-text text-muted">
-                                        Otomatis mengikuti dokter pada jadwal praktik yang dipilih.
+                                        Menyesuaikan dokter dari jadwal praktik yang dipilih.                                    
                                     </small>
                                 </div>
 
@@ -737,7 +651,7 @@ $statusBadgeClass = $statusClassMap[$status] ?? 'status-dibatalkan';
                                         required
                                     >
                                     <small class="form-text text-muted" id="infoHariTanggal">
-                                        Pilih jadwal praktik terlebih dahulu untuk menentukan hari kunjungan.
+                                        Pilih jadwal praktik terlebih dahulu untuk menentukan hari pemerikasaan.
                                     </small>
                                     <div class="mt-1">
                                         <small class="form-text fw-semibold" id="infoSisaKuota"></small>
@@ -755,17 +669,17 @@ $statusBadgeClass = $statusClassMap[$status] ?? 'status-dibatalkan';
                                         required
                                     >
                                     <small class="form-text text-muted" id="infoRentangJam">
-                                        Pilih jadwal praktik terlebih dahulu untuk melihat rentang jam.
+                                        Pilih jadwal praktik terlebih dahulu untuk melihat jam praktik.                                    
                                     </small>
                                 </div>
 
                                 <div class="col-12">
-                                    <label class="form-label">Keluhan Pasien</label>
+                                    <label class="form-label">Keluhan Pasien <span class="text-danger">*</span></label>
                                     <textarea
                                         name="keluhan"
                                         class="form-control"
                                         rows="4"
-                                        placeholder="Keluhan awal atau gejala yang dirasakan pasien..."
+                                        placeholder="Keluhan atau gejala yang dirasakan pasien..."
                                     ><?= htmlspecialchars($keluhan); ?></textarea>
                                 </div>
                             </div>
@@ -832,3 +746,4 @@ $statusBadgeClass = $statusClassMap[$status] ?? 'status-dibatalkan';
 </main>
 
 <?php require_once __DIR__ . '/../../layouts/footer.php'; ?>
+

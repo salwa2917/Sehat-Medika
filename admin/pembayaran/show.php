@@ -30,14 +30,12 @@ $stmt = mysqli_prepare($conn, "
         jt.status AS status_janji,
         u.nama AS nama_pasien,
         u.email AS email_pasien,
-        d.nama_dokter,
-        ua.nama AS nama_admin
+        d.nama_dokter
     FROM pembayaran pb
     INNER JOIN janji_temu jt ON pb.janji_temu_id = jt.id
     INNER JOIN pasien p ON jt.pasien_id = p.id
     INNER JOIN users u ON p.user_id = u.id
     INNER JOIN dokter d ON jt.dokter_id = d.id
-    LEFT JOIN users ua ON pb.admin_id = ua.id
     WHERE pb.id = ?
 ");
 if (!$stmt) {
@@ -98,32 +96,17 @@ if ($janjiIdData > 0) {
     }
 }
 
-// NOTIFIKASI BELUM DIBACA
-$userId = (int) ($_SESSION['user_id'] ?? 0);
-$totalNotifikasi = 0;
-
-$stmtNotif = mysqli_prepare(
-    $conn,
-    "SELECT COUNT(*) AS total
-     FROM notifikasi
-     WHERE user_id = ? AND status = 'belum_dibaca'"
-);
-if ($stmtNotif) {
-    mysqli_stmt_bind_param($stmtNotif, "i", $userId);
-    mysqli_stmt_execute($stmtNotif);
-    $dataNotif = mysqli_fetch_assoc(mysqli_stmt_get_result($stmtNotif));
-    $totalNotifikasi = (int) ($dataNotif['total'] ?? 0);
-    mysqli_stmt_close($stmtNotif);
-}
-
 $statusBayar = strtolower(trim((string) ($pembayaran['status'] ?? 'belum_bayar')));
-$badgeClass = 'status-badge ';
+$labelStatusBayar = ucwords(str_replace('_', ' ', $statusBayar));
+
+$statusPillStyle = 'background:#FDECEC;color:#D64550;';
+$statusIconClass = 'bi-x-circle-fill';
 if ($statusBayar === 'lunas') {
-    $badgeClass .= 'success';
+    $statusPillStyle = 'background:#E6F7EE;color:#1E8E5A;';
+    $statusIconClass = 'bi-check-circle-fill';
 } elseif ($statusBayar === 'menunggu') {
-    $badgeClass .= 'warning';
-} else {
-    $badgeClass .= 'danger';
+    $statusPillStyle = 'background:#FFF4E5;color:#C87D12;';
+    $statusIconClass = 'bi-hourglass-split';
 }
 
 $labelMetode = [
@@ -141,7 +124,7 @@ $tglKunjungan = !empty($pembayaran['tanggal_kunjungan'])
     ? date('d-m-Y', strtotime($pembayaran['tanggal_kunjungan']))
     : '-';
 $jamKunjungan = !empty($pembayaran['jam_kunjungan'])
-    ? substr((string) $pembayaran['jam_kunjungan'], 0, 5)
+    ? substr((string) $pembayaran['jam_kunjungan'], 0, 5) . ' WIB'
     : '-';
 $tglPembayaran = !empty($pembayaran['tanggal_pembayaran'])
     ? date('d-m-Y', strtotime($pembayaran['tanggal_pembayaran']))
@@ -168,52 +151,53 @@ require_once __DIR__ . '/../../layouts/sidebar.php';
 
                 <span class="heading-label d-block">INFORMASI PEMBAYARAN</span>
                 <h2>Detail Pembayaran #<?= (int) $pembayaran['id']; ?></h2>
-                <p>Informasi lengkap transaksi pembayaran, obat resep, dan janji temu terkait.</p>
-            </div>
-
-            <div class="d-flex gap-2 flex-wrap">
-                <a href="edit.php?id=<?= (int) $pembayaran['id']; ?>" class="btn-primary-custom">
-                    <i class="bi bi-pencil-square"></i>
-                    Edit Pembayaran
-                </a>
+                <p>Rincian transaksi pembayaran, obat resep, dan kunjungan terkait.</p>
             </div>
         </div>
 
         <div class="detail-card fade-up">
-            <div class="detail-header">
-                <div class="detail-avatar">
-                    <i class="bi bi-receipt-cutoff"></i>
+            <div class="detail-header d-flex flex-wrap justify-content-between align-items-center gap-3">
+                <div class="d-flex align-items-center gap-3">
+                    <div class="detail-avatar">
+                        <i class="bi bi-receipt-cutoff"></i>
+                    </div>
+
+                    <div>
+                        <h5 class="mb-1"><?= htmlspecialchars($pembayaran['nama_pasien']); ?></h5>
+                        <p class="mb-0">Janji Temu #<?= (int) $pembayaran['janji_temu_id']; ?></p>
+                    </div>
                 </div>
 
                 <div>
-                    <h5><?= htmlspecialchars($pembayaran['nama_pasien']); ?></h5>
-                    <p>
-                        Janji Temu #<?= (int) $pembayaran['janji_temu_id']; ?> &bull;
-                        <span class="<?= htmlspecialchars($badgeClass); ?>">
-                            <?= htmlspecialchars(ucwords(str_replace('_', ' ', $statusBayar))); ?>
-                        </span>
-                    </p>
+                    <span
+                        class="d-inline-flex align-items-center gap-1 px-3 py-2 fw-semibold"
+                        style="border-radius:999px;font-size:12.5px;<?= $statusPillStyle; ?>"
+                    >
+                        <i class="bi <?= htmlspecialchars($statusIconClass); ?>"></i>
+                        <?= htmlspecialchars($labelStatusBayar); ?>
+                    </span>
                 </div>
             </div>
 
             <div class="detail-grid">
-                <div class="detail-item">
-                    <label>Nama Pasien</label>
-                    <strong><?= htmlspecialchars($pembayaran['nama_pasien']); ?></strong>
-                </div>
-
                 <div class="detail-item">
                     <label>Dokter</label>
                     <strong><?= htmlspecialchars($pembayaran['nama_dokter']); ?></strong>
                 </div>
 
                 <div class="detail-item">
-                    <label>Tanggal &amp; Jam Kunjungan</label>
-                    <strong>
-                        <?= htmlspecialchars($tglKunjungan); ?>
-                        &bull;
-                        <?= htmlspecialchars($jamKunjungan); ?> WIB
-                    </strong>
+                    <label>Metode Pembayaran</label>
+                    <strong><?= htmlspecialchars($teksMetode); ?></strong>
+                </div>
+
+                <div class="detail-item">
+                    <label>Tanggal Kunjungan</label>
+                    <strong><?= htmlspecialchars($tglKunjungan); ?></strong>
+                </div>
+
+                <div class="detail-item">
+                    <label>Jam Kunjungan</label>
+                    <strong><?= htmlspecialchars($jamKunjungan); ?></strong>
                 </div>
 
                 <div class="detail-item">
@@ -232,33 +216,14 @@ require_once __DIR__ . '/../../layouts/sidebar.php';
                 </div>
 
                 <div class="detail-item">
-                    <label>Metode Pembayaran</label>
-                    <strong><?= htmlspecialchars($teksMetode); ?></strong>
-                </div>
-
-                <div class="detail-item">
                     <label>Tanggal Pembayaran</label>
                     <strong><?= htmlspecialchars($tglPembayaran); ?></strong>
-                </div>
-
-                <div class="detail-item">
-                    <label>Admin Pemroses</label>
-                    <strong><?= htmlspecialchars($pembayaran['nama_admin'] ?: '-'); ?></strong>
-                </div>
-
-                <div class="detail-item">
-                    <label>Status Pembayaran</label>
-                    <div>
-                        <span class="<?= htmlspecialchars($badgeClass); ?>">
-                            <?= htmlspecialchars(ucwords(str_replace('_', ' ', $statusBayar))); ?>
-                        </span>
-                    </div>
                 </div>
 
                 <div class="detail-item full-width">
                     <label>Daftar Obat pada Resep</label>
                     <?php if (!empty($daftarObatResep)): ?>
-                        <ul class="list-group list-group-flush border rounded-2 mt-2">
+                        <div class="d-flex flex-column gap-2 mt-2">
                             <?php foreach ($daftarObatResep as $ob): ?>
                                 <?php
                                 $jml = (int) ($ob['jumlah'] ?? 0);
@@ -269,28 +234,39 @@ require_once __DIR__ . '/../../layouts/sidebar.php';
                                 $sub = $tersedia ? ($jml * $hrg) : 0.0;
 
                                 $satuanText = !empty($ob['satuan']) ? ' ' . trim((string) $ob['satuan']) : '';
-                                $dosisText = (!empty($ob['dosis']) && $ob['dosis'] !== '-') ? ' • Dosis: ' . trim((string) $ob['dosis']) : '';
-                                $aturanText = (!empty($ob['aturan_pakai']) && $ob['aturan_pakai'] !== '-') ? ' • Aturan: ' . trim((string) $ob['aturan_pakai']) : '';
+                                $dosisVal = (!empty($ob['dosis']) && $ob['dosis'] !== '-') ? trim((string) $ob['dosis']) : '-';
+                                $aturanVal = (!empty($ob['aturan_pakai']) && $ob['aturan_pakai'] !== '-') ? trim((string) $ob['aturan_pakai']) : '-';
                                 ?>
-                                <li class="list-group-item small py-2 px-3 d-flex justify-content-between align-items-center gap-3">
-                                    <div style="min-width: 0; flex: 1;">
-                                        <div class="d-flex align-items-center flex-wrap gap-2">
+                                <div class="detail-item">
+                                    <div class="d-flex justify-content-between align-items-start gap-3">
+                                        <div>
                                             <strong class="text-break"><?= htmlspecialchars($ob['nama_obat'] ?? '-'); ?></strong>
                                             <?php if (!$tersedia): ?>
-                                                <span class="badge bg-danger-subtle text-danger">Tidak tersedia</span>
+                                                <span class="badge bg-danger-subtle text-danger ms-2">Tidak tersedia</span>
                                             <?php endif; ?>
                                         </div>
-                                        <div class="text-muted mt-1" style="line-height: 1.4;">
-                                            Jumlah: <strong><?= $jml . htmlspecialchars($satuanText); ?></strong><?= htmlspecialchars($dosisText . $aturanText); ?>
+                                        <div class="text-end" style="flex-shrink: 0;">
+                                            <strong>Rp <?= number_format($sub, 0, ',', '.'); ?></strong>
                                         </div>
                                     </div>
 
-                                    <div class="text-end" style="flex-shrink: 0;">
-                                        <strong>Rp <?= number_format($sub, 0, ',', '.'); ?></strong>
+                                    <div class="row g-2 mt-1 small">
+                                        <div class="col-md-4">
+                                            <span class="text-muted d-block">Jumlah</span>
+                                            <strong><?= $jml . htmlspecialchars($satuanText); ?></strong>
+                                        </div>
+                                        <div class="col-md-4">
+                                            <span class="text-muted d-block">Dosis</span>
+                                            <strong><?= htmlspecialchars($dosisVal); ?></strong>
+                                        </div>
+                                        <div class="col-md-4">
+                                            <span class="text-muted d-block">Aturan Pakai</span>
+                                            <strong><?= htmlspecialchars($aturanVal); ?></strong>
+                                        </div>
                                     </div>
-                                </li>
+                                </div>
                             <?php endforeach; ?>
-                        </ul>
+                        </div>
                     <?php else: ?>
                         <strong>Tidak ada data obat pada resep kunjungan ini.</strong>
                     <?php endif; ?>

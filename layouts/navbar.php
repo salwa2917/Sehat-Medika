@@ -15,28 +15,10 @@ $roleLabel = [
     'pasien' => 'Pasien'
 ];
 
-$totalNotif = 0;
 $fotoNavbarUrl = '';
 $conn = $GLOBALS['conn'] ?? null;
 
 if ($conn instanceof mysqli && $userId > 0) {
-    $stmtNotif = mysqli_prepare(
-        $conn,
-        "SELECT COUNT(*) AS total
-         FROM notifikasi
-         WHERE user_id = ?
-         AND status = 'belum_dibaca'"
-    );
-
-    if ($stmtNotif) {
-        mysqli_stmt_bind_param($stmtNotif, "i", $userId);
-        mysqli_stmt_execute($stmtNotif);
-        $resultNotif = mysqli_stmt_get_result($stmtNotif);
-        $dataNotif = $resultNotif ? mysqli_fetch_assoc($resultNotif) : null;
-        $totalNotif = (int) ($dataNotif['total'] ?? 0);
-        mysqli_stmt_close($stmtNotif);
-    }
-
     if ($role === 'dokter') {
         $rowDokter = null;
         if ($dokterId > 0) {
@@ -73,16 +55,39 @@ if ($conn instanceof mysqli && $userId > 0) {
                 }
             }
         }
+    } elseif ($role === 'pasien') {
+        $stmtP = mysqli_prepare($conn, "SELECT foto FROM pasien WHERE user_id = ? LIMIT 1");
+        if ($stmtP) {
+            mysqli_stmt_bind_param($stmtP, "i", $userId);
+            mysqli_stmt_execute($stmtP);
+            $resP = mysqli_stmt_get_result($stmtP);
+            $rowPasien = $resP ? mysqli_fetch_assoc($resP) : null;
+            mysqli_stmt_close($stmtP);
+        }
+
+        $fotoFile = trim((string) ($rowPasien['foto'] ?? ''));
+        if ($fotoFile !== '') {
+            if (preg_match('#^https?://#i', $fotoFile)) {
+                $fotoNavbarUrl = $fotoFile;
+            } else {
+                $cleanPath = ltrim($fotoFile, '/');
+                if (strpos($cleanPath, 'storage/uploads/pasien/') === 0) {
+                    $fotoNavbarUrl = $baseUrl . '/' . $cleanPath;
+                } else {
+                    $fotoNavbarUrl = $baseUrl . '/storage/uploads/pasien/' . rawurlencode(basename($cleanPath));
+                }
+            }
+        }
     }
 }
 
-$notificationUrl = [
-    'admin' => '/admin/notifikasi/index.php',
-    'dokter' => '/dokter/notifikasi.php',
-    'apoteker' => '/apoteker/notifikasi.php',
-    'pasien' => '/pasien/notifikasi.php'
+$profileUrlMap = [
+    'pasien' => '/pasien/profil.php',
+    'dokter' => '/dokter/profil.php'
 ];
 
+$bisaKlikProfil = isset($profileUrlMap[$role]);
+$profileHref = $bisaKlikProfil ? ($baseUrl . $profileUrlMap[$role]) : '';
 $teksRole = $roleLabel[$role] ?? 'Pengguna';
 
 ?>
@@ -100,24 +105,23 @@ $teksRole = $roleLabel[$role] ?? 'Pengguna';
     </div>
 
     <div class="topbar-right position-relative">
-        <a
-            href="<?= htmlspecialchars($baseUrl . ($notificationUrl[$role] ?? $notificationUrl['pasien'])); ?>"
-            class="notification-button"
-            title="Notifikasi"
-        >
-            <i class="bi bi-bell"></i>
+        <?php if ($bisaKlikProfil): ?>
+            <a
+                href="<?= htmlspecialchars($profileHref); ?>"
+                class="admin-info text-decoration-none"
+                id="navbarProfileTrigger"
+                style="cursor: pointer;"
+                title="<?= htmlspecialchars('Profil ' . $namaUser . ' (' . $teksRole . ')'); ?>"
+            >
+        <?php else: ?>
+            <div
+                class="admin-info"
+                id="navbarProfileTrigger"
+                style="cursor: default;"
+                title="<?= htmlspecialchars($namaUser . ' (' . $teksRole . ')'); ?>"
+            >
+        <?php endif; ?>
 
-            <?php if ($totalNotif > 0): ?>
-                <span class="notification-dot"></span>
-            <?php endif; ?>
-        </a>
-
-        <div
-            class="admin-info"
-            id="navbarProfileTrigger"
-            style="cursor: pointer;"
-            title="<?= htmlspecialchars($namaUser . ' (' . $teksRole . ')'); ?>"
-        >
             <div class="admin-avatar overflow-hidden d-flex align-items-center justify-content-center">
                 <?php if ($fotoNavbarUrl !== ''): ?>
                     <img
@@ -136,19 +140,11 @@ $teksRole = $roleLabel[$role] ?? 'Pengguna';
                 <strong><?= htmlspecialchars($namaUser); ?></strong>
                 <span><?= htmlspecialchars($teksRole); ?></span>
             </div>
-        </div>
 
-        <div
-            id="navbarMobileProfileCard"
-            class="d-md-none d-none position-absolute end-0 bg-white border rounded-3 shadow-sm px-3 py-2"
-            style="top: calc(100% + 8px); z-index: 1060; min-width: 165px;"
-        >
-            <div class="fw-bold text-dark" style="font-size: 0.875rem; line-height: 1.25;">
-                <?= htmlspecialchars($namaUser); ?>
+        <?php if ($bisaKlikProfil): ?>
+            </a>
+        <?php else: ?>
             </div>
-            <div class="text-muted" style="font-size: 0.75rem; line-height: 1.25;">
-                <?= htmlspecialchars($teksRole); ?>
-            </div>
-        </div>
+        <?php endif; ?>
     </div>
 </header>
