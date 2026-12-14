@@ -2,6 +2,10 @@
 require_once __DIR__ . '/../config/app.php';
 require_once __DIR__ . '/../config/auth.php';
 
+if (session_status() === PHP_SESSION_NONE) {
+    session_start();
+}
+
 wajibRole('dokter');
 
 $conn     = $GLOBALS['conn'] ?? null;
@@ -9,9 +13,6 @@ $baseUrl  = rtrim((string) BASE_URL, '/');
 $userId   = (int) ($_SESSION['user_id'] ?? 0);
 $dokterId = (int) ($_SESSION['dokter_id'] ?? 0);
 
-if (session_status() === PHP_SESSION_NONE) {
-    session_start();
-}
 if (empty($_SESSION['csrf_profil'])) {
     $_SESSION['csrf_profil'] = bin2hex(random_bytes(32));
 }
@@ -80,10 +81,14 @@ if ($conn instanceof mysqli && $userId > 0) {
             $namaUser       = (string) ($rowU['nama'] ?? $namaUser);
             $emailUser      = (string) ($rowU['email'] ?? '');
             $passwordHashDb = (string) ($rowU['password'] ?? '');
+            if (!empty($rowU['foto'])) {
+                $fotoLama = (string) $rowU['foto'];
+            }
         }
         mysqli_stmt_close($stmtU);
     }
 
+    // Cari data dokter secara bertingkat agar tidak terlewat jika user_id di tabel dokter bernilai NULL
     $rowD = null;
     if ($dokterId > 0) {
         $stmtD = mysqli_prepare($conn, "SELECT * FROM dokter WHERE id = ? LIMIT 1");
@@ -96,7 +101,9 @@ if ($conn instanceof mysqli && $userId > 0) {
             }
             mysqli_stmt_close($stmtD);
         }
-    } elseif (in_array('user_id', $kolomDokter, true)) {
+    }
+
+    if (!$rowD && in_array('user_id', $kolomDokter, true)) {
         $stmtD = mysqli_prepare($conn, "SELECT * FROM dokter WHERE user_id = ? LIMIT 1");
         if ($stmtD) {
             mysqli_stmt_bind_param($stmtD, "i", $userId);
@@ -107,7 +114,22 @@ if ($conn instanceof mysqli && $userId > 0) {
             }
             mysqli_stmt_close($stmtD);
         }
-    } elseif (in_array('nama_dokter', $kolomDokter, true)) {
+    }
+
+    if (!$rowD && $emailUser !== '' && in_array('email', $kolomDokter, true)) {
+        $stmtD = mysqli_prepare($conn, "SELECT * FROM dokter WHERE email = ? LIMIT 1");
+        if ($stmtD) {
+            mysqli_stmt_bind_param($stmtD, "s", $emailUser);
+            mysqli_stmt_execute($stmtD);
+            $resD = mysqli_stmt_get_result($stmtD);
+            if ($resD) {
+                $rowD = mysqli_fetch_assoc($resD);
+            }
+            mysqli_stmt_close($stmtD);
+        }
+    }
+
+    if (!$rowD && $namaUser !== '' && in_array('nama_dokter', $kolomDokter, true)) {
         $stmtD = mysqli_prepare($conn, "SELECT * FROM dokter WHERE nama_dokter = ? LIMIT 1");
         if ($stmtD) {
             mysqli_stmt_bind_param($stmtD, "s", $namaUser);
@@ -121,14 +143,17 @@ if ($conn instanceof mysqli && $userId > 0) {
     }
 
     if ($rowD) {
-        $dokterId     = (int) ($rowD['id'] ?? $dokterId);
-        $namaUser     = (string) ($rowD['nama_dokter'] ?? $namaUser);
-        $noHp         = (string) ($rowD['no_hp'] ?? $rowD['telepon'] ?? $rowD['no_telepon'] ?? '');
-        $noStr        = (string) ($rowD['no_str'] ?? '');
-        $jenisKelamin = (string) ($rowD['jenis_kelamin'] ?? '');
-        $alamat       = (string) ($rowD['alamat'] ?? '');
-        $deskripsi    = (string) ($rowD['deskripsi'] ?? '');
-        $fotoLama     = (string) ($rowD['foto'] ?? '');
+        $dokterId               = (int) ($rowD['id'] ?? $dokterId);
+        $_SESSION['dokter_id']  = $dokterId;
+        $namaUser               = (string) ($rowD['nama_dokter'] ?? $namaUser);
+        $noHp                   = (string) ($rowD['no_hp'] ?? $rowD['telepon'] ?? $rowD['no_telepon'] ?? '');
+        $noStr                  = (string) ($rowD['no_str'] ?? '');
+        $jenisKelamin           = (string) ($rowD['jenis_kelamin'] ?? '');
+        $alamat                 = (string) ($rowD['alamat'] ?? '');
+        $deskripsi              = (string) ($rowD['deskripsi'] ?? '');
+        if (!empty($rowD['foto'])) {
+            $fotoLama = (string) $rowD['foto'];
+        }
 
         if (!empty($rowD['spesialisasi_id'])) {
             $spId  = (int) $rowD['spesialisasi_id'];
@@ -206,13 +231,19 @@ if ($conn instanceof mysqli && $userId > 0) {
         }
 
         $namaFileFoto = $fotoLama;
-        if (empty($errors) && in_array('foto', $kolomDokter, true) && !empty($_FILES['foto']['name']) && $_FILES['foto']['error'] !== UPLOAD_ERR_NO_FILE) {
-            if ($_FILES['foto']['error'] !== UPLOAD_ERR_OK) {
-                $errors[] = 'Gagal mengunggah foto profil.';
-            } elseif ($_FILES['foto']['size'] > 2 * 1024 * 1024) {
+        $adaKolomFoto = in_array('foto', $kolomDokter, true) || in_array('foto', $kolomUsers, true);
+
+        if (empty($errors) && $adaKolomFoto && isset($_FILES['foto']) && $_FILES['foto']['error'] !== UPLOAD_ERR_NO_FILE) {
+            $errCode = (int) ($_FILES['foto']['error'] ?? UPLOAD_ERR_NO_FILE);
+
+            if ($errCode === UPLOAD_ERR_INI_SIZE || $errCode === UPLOAD_ERR_FORM_SIZE) {
+                $errors[] = 'Ukuran file foto melebihi batas maksimal yang diizinkan server (2 MB).';
+            } elseif ($errCode !== UPLOAD_ERR_OK) {
+                $errors[] = 'Gagal mengunggah foto profil (Kode error: ' . $errCode . ').';
+            } elseif ((int) $_FILES['foto']['size'] > 2 * 1024 * 1024) {
                 $errors[] = 'Ukuran foto maksimal 2 MB.';
             } else {
-                $ext        = strtolower(pathinfo($_FILES['foto']['name'], PATHINFO_EXTENSION));
+                $ext        = strtolower(pathinfo((string) $_FILES['foto']['name'], PATHINFO_EXTENSION));
                 $allowedExt = ['jpg', 'jpeg', 'png', 'webp'];
                 if (!in_array($ext, $allowedExt, true)) {
                     $errors[] = 'Format foto harus JPG, JPEG, PNG, atau WEBP.';
@@ -222,13 +253,13 @@ if ($conn instanceof mysqli && $userId > 0) {
                         mkdir($uploadDir, 0775, true);
                     }
                     $namaBaru = 'dokter_' . ($dokterId > 0 ? $dokterId : $userId) . '_' . time() . '.' . $ext;
-                    if (move_uploaded_file($_FILES['foto']['tmp_name'], $uploadDir . $namaBaru)) {
-                        if ($fotoLama !== '' && is_file($uploadDir . basename($fotoLama))) {
+                    if (is_uploaded_file($_FILES['foto']['tmp_name']) && move_uploaded_file($_FILES['foto']['tmp_name'], $uploadDir . $namaBaru)) {
+                        if ($fotoLama !== '' && basename($fotoLama) !== $namaBaru && is_file($uploadDir . basename($fotoLama))) {
                             @unlink($uploadDir . basename($fotoLama));
                         }
                         $namaFileFoto = $namaBaru;
                     } else {
-                        $errors[] = 'Gagal menyimpan file foto profil.';
+                        $errors[] = 'Gagal menyimpan file foto profil ke folder penyimpanan.';
                     }
                 }
             }
@@ -251,6 +282,11 @@ if ($conn instanceof mysqli && $userId > 0) {
                     $setU[]  = "email = ?";
                     $typesU .= "s";
                     $valU[]  = $emailInput;
+                }
+                if (in_array('foto', $kolomUsers, true)) {
+                    $setU[]  = "foto = ?";
+                    $typesU .= "s";
+                    $valU[]  = $namaFileFoto !== '' ? $namaFileFoto : null;
                 }
                 if ($inginUbahPassword && $passwordBaru !== '' && in_array('password', $kolomUsers, true)) {
                     $hashPass = password_hash($passwordBaru, PASSWORD_DEFAULT);
@@ -283,10 +319,20 @@ if ($conn instanceof mysqli && $userId > 0) {
                     $typesD = "";
                     $valD   = [];
 
+                    if (in_array('user_id', $kolomDokter, true) && empty($rowD['user_id'])) {
+                        $setD[]  = "user_id = ?";
+                        $typesD .= "i";
+                        $valD[]  = $userId;
+                    }
                     if (in_array('nama_dokter', $kolomDokter, true)) {
                         $setD[]  = "nama_dokter = ?";
                         $typesD .= "s";
                         $valD[]  = $namaInput;
+                    }
+                    if (in_array('email', $kolomDokter, true)) {
+                        $setD[]  = "email = ?";
+                        $typesD .= "s";
+                        $valD[]  = $emailInput;
                     }
                     if ($kolHp !== '') {
                         $setD[]  = "`{$kolHp}` = ?";
@@ -341,6 +387,7 @@ if ($conn instanceof mysqli && $userId > 0) {
                     $passwordHashDb = $hashPass;
                 }
                 $_SESSION['nama'] = $namaInput;
+                $_SESSION['foto'] = $namaFileFoto;
                 $namaUser         = $namaInput;
                 $emailUser        = $emailInput;
                 $noHp             = $hpInput;
@@ -434,7 +481,7 @@ require_once __DIR__ . '/../layouts/sidebar.php';
                             </div>
                         </div>
 
-                        <?php if (!empty($kolomDokter) && in_array('foto', $kolomDokter, true)): ?>
+                        <?php if ((!empty($kolomDokter) && in_array('foto', $kolomDokter, true)) || (!empty($kolomUsers) && in_array('foto', $kolomUsers, true))): ?>
                             <div class="col">
                                 <label for="foto" class="form-label">Foto Profil Dokter</label>
                                 <input
