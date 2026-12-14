@@ -214,7 +214,7 @@ $statusLabelMap = [
             </div>
 
             <div class="d-flex flex-wrap align-items-center gap-2">
-                <a href="<?= htmlspecialchars($baseUrl); ?>/admin/riwayat-kunjungan.php" class="btn-outline-custom">
+                <a href="<?= htmlspecialchars($baseUrl); ?>/admin/riwayat/index.php" class="btn-outline-custom">
                     <i class="bi bi-clock-history"></i>
                     Riwayat Kunjungan
                 </a>
