@@ -172,6 +172,35 @@ $petaKodeSpesialisasi = function_exists('bangunPetaKodeSpesialisasi')
 <?php require_once __DIR__ . '/../../layouts/header.php'; ?>
 <?php require_once __DIR__ . '/../../layouts/sidebar.php'; ?>
 
+<style>
+    .btn-reset-filter {
+        width: 48px;
+        height: 48px;
+        min-width: 48px;
+        border-radius: 14px;
+        border: 1px solid #e2e8f0;
+        background-color: #ffffff;
+        color: #475569;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        text-decoration: none;
+        transition: all 0.2s ease;
+        flex-shrink: 0;
+    }
+
+    .btn-reset-filter:hover {
+        background-color: #f8fafc;
+        border-color: #cbd5e1;
+        color: #0f172a;
+    }
+
+    .btn-reset-filter i {
+        font-size: 1.05rem;
+        line-height: 1;
+    }
+</style>
+
 <div class="sidebar-overlay" id="overlay"></div>
 
 <main class="main-content">
@@ -285,6 +314,10 @@ $petaKodeSpesialisasi = function_exists('bangunPetaKodeSpesialisasi')
                     <i class="bi bi-search me-1"></i>
                     Filter
                 </button>
+
+                <a href="index.php" class="btn-reset-filter" title="Reset Filter" aria-label="Reset Filter">
+                    <i class="bi bi-arrow-clockwise"></i>
+                </a>
             </form>
 
             <div class="table-responsive">

@@ -255,7 +255,7 @@ $fallbackPhotos = [
                         <div class="doctor-visual tilt-card">
 
                             <div class="doctor-image">
-                                <img src="/assets/images/dokter.jpg" alt="Dokter Sehat Medika">
+                                <img src="/assets/images/dokter.jpeg" alt="Dokter Sehat Medika">
                             </div>
 
                             <div class="doctor-overlay"></div>

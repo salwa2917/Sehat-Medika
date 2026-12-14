@@ -36,13 +36,6 @@ if ($dokterId < 1 && $namaDokterLogin !== '') {
 $activeMenu = 'pemeriksaan';
 $extraCss = BASE_URL . '/assets/css/admin/pemeriksaan-awal.css';
 
-$statusAktifList = [
-    'menunggu',
-    'disetujui',
-    'menunggu_pemeriksaan',
-    'sedang_diperiksa',
-];
-
 $labelStatusMap = [
     'menunggu'             => 'Menunggu',
     'disetujui'            => 'Disetujui',
@@ -56,9 +49,6 @@ $warnaStatusMap = [
     'menunggu_pemeriksaan' => 'status-badge warning',
     'sedang_diperiksa'     => 'status-badge warning',
 ];
-
-$keyword = trim($_GET['cari'] ?? '');
-$filterStatus = trim($_GET['status'] ?? '');
 
 $daftarAntrean = [];
 $totalAntrean = 0;
@@ -92,41 +82,12 @@ if ($dokterId > 0) {
         LEFT JOIN pemeriksaan_awal pa ON pa.janji_temu_id = jt.id
         WHERE jt.dokter_id = ?
           AND jt.status IN ('menunggu', 'disetujui', 'menunggu_pemeriksaan', 'sedang_diperiksa')
+        ORDER BY jt.tanggal_kunjungan ASC, jt.jam_kunjungan ASC, jt.id ASC
     ";
-
-    $types = "i";
-    $params = [$dokterId];
-
-    if ($filterStatus !== '' && in_array($filterStatus, $statusAktifList, true)) {
-        $sql .= " AND jt.status = ?";
-        $types .= "s";
-        $params[] = $filterStatus;
-    }
-
-    if ($keyword !== '') {
-        $sql .= "
-            AND (
-                u.nama LIKE ?
-                OR p.NIK LIKE ?
-                OR jt.status LIKE ?
-                OR pa.catatan LIKE ?
-                OR s.nama_spesialisasi LIKE ?
-            )
-        ";
-        $cari = "%{$keyword}%";
-        $types .= "sssss";
-        $params[] = $cari;
-        $params[] = $cari;
-        $params[] = $cari;
-        $params[] = $cari;
-        $params[] = $cari;
-    }
-
-    $sql .= " ORDER BY jt.tanggal_kunjungan ASC, jt.jam_kunjungan ASC, jt.id ASC";
 
     $stmt = mysqli_prepare($conn, $sql);
     if ($stmt) {
-        mysqli_stmt_bind_param($stmt, $types, ...$params);
+        mysqli_stmt_bind_param($stmt, "i", $dokterId);
         mysqli_stmt_execute($stmt);
         $resData = mysqli_stmt_get_result($stmt);
         while ($resData && ($row = mysqli_fetch_assoc($resData))) {
@@ -184,7 +145,7 @@ $petaKodeSpesialisasi = function_exists('bangunPetaKodeSpesialisasi')
                     <p>Daftar antrean pasien yang belum diperiksa. Setelah disimpan, pasien otomatis pindah ke Riwayat Pemeriksaan.</p>
                 </div>
 
-                <a href="<?= BASE_URL; ?>/dokter/riwayat.php" class="btn-outline-custom">
+                <a href="<?= BASE_URL; ?>/dokter/riwayat/index.php" class="btn-outline-custom">
                     <i class="bi bi-clock-history"></i>
                     Riwayat Pemeriksaan
                 </a>
@@ -252,37 +213,6 @@ $petaKodeSpesialisasi = function_exists('bangunPetaKodeSpesialisasi')
                         <?= number_format($jumlahTampil, 0, ',', '.'); ?> Data
                     </span>
                 </div>
-
-                <form method="GET" class="search-form">
-                    <div class="search-box">
-                        <i class="bi bi-search"></i>
-                        <input
-                            type="text"
-                            name="cari"
-                            placeholder="Cari nama pasien, NIK, catatan, atau spesialisasi..."
-                            value="<?= htmlspecialchars($keyword); ?>"
-                        >
-                        <?php if ($keyword !== '' || $filterStatus !== ''): ?>
-                            <a href="index.php" class="clear-search" title="Reset filter">
-                                <i class="bi bi-x-lg"></i>
-                            </a>
-                        <?php endif; ?>
-                    </div>
-
-                    <select name="status" class="form-select" style="max-width: 220px;">
-                        <option value="">Semua Status Antrean</option>
-                        <?php foreach ($labelStatusMap as $kodeSt => $labelSt): ?>
-                            <option value="<?= htmlspecialchars($kodeSt); ?>" <?= ($filterStatus === $kodeSt) ? 'selected' : ''; ?>>
-                                <?= htmlspecialchars($labelSt); ?>
-                            </option>
-                        <?php endforeach; ?>
-                    </select>
-
-                    <button type="submit" class="btn-search">
-                        <i class="bi bi-search me-1"></i>
-                        Filter
-                    </button>
-                </form>
 
                 <div class="table-responsive">
                     <table class="table patient-table align-middle">
@@ -397,21 +327,11 @@ $petaKodeSpesialisasi = function_exists('bangunPetaKodeSpesialisasi')
                                                 <i class="bi bi-clipboard2-x"></i>
                                             </div>
                                             <h6>Tidak ada pasien pada antrean pemeriksaan</h6>
-                                            <p>
-                                                <?php if ($keyword !== '' || $filterStatus !== ''): ?>
-                                                    Tidak ada data yang sesuai dengan filter pencarian kamu.
-                                                <?php else: ?>
-                                                    Pasien yang sudah diperiksa dapat dilihat di menu Riwayat Pemeriksaan.
-                                                <?php endif; ?>
-                                            </p>
-                                            <?php if ($keyword !== '' || $filterStatus !== ''): ?>
-                                                <a href="index.php" class="btn-outline-custom">Reset Filter</a>
-                                            <?php else: ?>
-                                                <a href="<?= BASE_URL; ?>/dokter/riwayat.php" class="btn-outline-custom">
-                                                    <i class="bi bi-clock-history"></i>
-                                                    Buka Riwayat Pemeriksaan
-                                                </a>
-                                            <?php endif; ?>
+                                            <p>Pasien yang sudah diperiksa dapat dilihat di menu Riwayat Pemeriksaan.</p>
+                                            <a href="<?= BASE_URL; ?>/dokter/riwayat.php" class="btn-outline-custom">
+                                                <i class="bi bi-clock-history"></i>
+                                                Buka Riwayat Pemeriksaan
+                                            </a>
                                         </div>
                                     </td>
                                 </tr>
