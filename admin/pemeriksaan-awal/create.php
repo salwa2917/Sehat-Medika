@@ -12,6 +12,7 @@ if (session_status() === PHP_SESSION_NONE) {
 
 $activeMenu = 'pemeriksaan-awal';
 $extraJs = BASE_URL . '/assets/js/pemeriksaan.js';
+$jamBatasOperasional = defined('JAM_TUTUP_OPERASIONAL') ? JAM_TUTUP_OPERASIONAL : '17:00:00';
 
 $janjiId = filter_input(INPUT_GET, 'id', FILTER_VALIDATE_INT);
 
@@ -87,6 +88,39 @@ if (!empty($janji['pemeriksaan_id'])) {
     exit;
 }
 
+$tanggalKunjunganJanji = (string) ($janji['tanggal_kunjungan'] ?? '');
+$hariIni = date('Y-m-d');
+$waktuSekarang = date('H:i:s');
+
+// JIKA SUDAH LEWAT TANGGAL ATAU HARI INI SUDAH MELEWATI JAM OPERASIONAL -> TANDAI 'tidak_hadir'
+if ($tanggalKunjunganJanji < $hariIni || ($tanggalKunjunganJanji === $hariIni && $waktuSekarang > $jamBatasOperasional)) {
+    if (in_array(strtolower(trim((string) ($janji['status'] ?? ''))), ['disetujui', 'menunggu_pemeriksaan'], true)) {
+        $stmtSetTidakHadir = $conn->prepare(
+            "UPDATE janji_temu
+             SET status = 'tidak_hadir',
+                 catatan_admin = CASE
+                     WHEN catatan_admin IS NULL OR TRIM(catatan_admin) = ''
+                     THEN 'Otomatis ditandai tidak hadir karena melewati jam operasional sebelum pemeriksaan awal.'
+                     ELSE catatan_admin
+                 END
+             WHERE id = ?"
+        );
+        if ($stmtSetTidakHadir) {
+            $stmtSetTidakHadir->bind_param("i", $janjiId);
+            $stmtSetTidakHadir->execute();
+            $stmtSetTidakHadir->close();
+        }
+    }
+
+    $_SESSION['swal'] = [
+        'title' => 'Melewati Jam Operasional',
+        'text'  => 'Waktu operasional telah lewat; status janji temu ditandai tidak hadir.',
+        'icon'  => 'warning',
+    ];
+    header("Location: index.php");
+    exit;
+}
+
 if (($janji['status'] ?? '') !== 'disetujui') {
     $_SESSION['swal'] = [
         'title' => 'Belum Disetujui',
@@ -97,24 +131,11 @@ if (($janji['status'] ?? '') !== 'disetujui') {
     exit;
 }
 
-$tanggalKunjunganJanji = (string) ($janji['tanggal_kunjungan'] ?? '');
-$hariIni = date('Y-m-d');
-
 if ($tanggalKunjunganJanji > $hariIni) {
     $_SESSION['swal'] = [
         'title' => 'Belum Hari Kunjungan',
         'text'  => 'Pemeriksaan awal baru dapat dilakukan pada hari kunjungan (' . date('d-m-Y', strtotime($tanggalKunjunganJanji)) . ').',
         'icon'  => 'warning',
-    ];
-    header("Location: index.php");
-    exit;
-}
-
-if ($tanggalKunjunganJanji < $hariIni) {
-    $_SESSION['swal'] = [
-        'title' => 'Jadwal Terlewat',
-        'text'  => 'Tanggal kunjungan janji temu sudah terlewati.',
-        'icon'  => 'error',
     ];
     header("Location: index.php");
     exit;

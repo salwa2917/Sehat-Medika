@@ -13,7 +13,6 @@ if (empty($_SESSION['csrf_jadwal'])) {
     $_SESSION['csrf_jadwal'] = bin2hex(random_bytes(32));
 }
 
-// PENGATURAN HALAMAN
 $activeMenu = 'jadwal';
 $tanggalAcuan = date('Y-m-d');
 
@@ -38,7 +37,7 @@ if ($pesan !== '' && isset($daftarPesan[$pesan])) {
     exit;
 }
 
-// PENCARIAN
+// pencarian
 $keyword = trim($_GET['cari'] ?? '');
 
 $sql = "
@@ -102,7 +101,7 @@ mysqli_stmt_execute($stmt);
 $resultJadwal = mysqli_stmt_get_result($stmt);
 $jumlahTampil = $resultJadwal ? mysqli_num_rows($resultJadwal) : 0;
 
-// STATISTIK
+// hitung total jadwal
 function hitungJadwal(mysqli $conn, string $query): int
 {
     $result = mysqli_query($conn, $query);
@@ -125,14 +124,11 @@ $totalTidakTersedia = hitungJadwal($conn, "SELECT COUNT(*) AS total FROM jadwal_
 <?php require_once __DIR__ . '/../../layouts/sidebar.php'; ?>
 
 <div class="sidebar-overlay" id="overlay"></div>
-
 <main class="main-content">
-
     <?php require_once __DIR__ . '/../../layouts/navbar.php'; ?>
 
     <section class="page-content">
 
-        <!-- JUDUL HALAMAN -->
         <div class="page-heading fade-up">
             <div>
                 <span class="heading-label">MANAJEMEN DATA</span>
@@ -146,7 +142,7 @@ $totalTidakTersedia = hitungJadwal($conn, "SELECT COUNT(*) AS total FROM jadwal_
             </a>
         </div>
 
-        <!-- STATISTIK -->
+        <!-- card jadwal -->
         <div class="row g-3 mb-4">
             <div class="col-12 col-md-4 fade-up">
                 <div class="stat-card">
@@ -185,7 +181,7 @@ $totalTidakTersedia = hitungJadwal($conn, "SELECT COUNT(*) AS total FROM jadwal_
             </div>
         </div>
 
-        <!-- TABEL JADWAL -->
+        <!-- tabel jadwal -->
         <div class="content-card fade-up">
 
             <div class="content-card-header">
@@ -199,7 +195,7 @@ $totalTidakTersedia = hitungJadwal($conn, "SELECT COUNT(*) AS total FROM jadwal_
                 </span>
             </div>
 
-            <!-- PENCARIAN -->
+            <!-- pencarian -->
             <form method="GET" class="search-form">
                 <div class="search-box">
                     <i class="bi bi-search"></i>
@@ -208,8 +204,7 @@ $totalTidakTersedia = hitungJadwal($conn, "SELECT COUNT(*) AS total FROM jadwal_
                         type="text"
                         name="cari"
                         placeholder="Cari dokter, spesialisasi, atau hari..."
-                        value="<?= htmlspecialchars($keyword); ?>"
-                    >
+                        value="<?= htmlspecialchars($keyword); ?>">
 
                     <?php if ($keyword !== ''): ?>
                         <a href="index.php" class="clear-search" title="Hapus pencarian">
@@ -309,16 +304,14 @@ $totalTidakTersedia = hitungJadwal($conn, "SELECT COUNT(*) AS total FROM jadwal_
                                             <a
                                                 href="show.php?id=<?= (int) $jadwal['id']; ?>"
                                                 class="action-btn detail-btn"
-                                                title="Detail"
-                                            >
+                                                title="Detail">
                                                 <i class="bi bi-eye"></i>
                                             </a>
 
                                             <a
                                                 href="edit.php?id=<?= (int) $jadwal['id']; ?>"
                                                 class="action-btn edit-btn"
-                                                title="Edit"
-                                            >
+                                                title="Edit">
                                                 <i class="bi bi-pencil-square"></i>
                                             </a>
 
@@ -330,8 +323,7 @@ $totalTidakTersedia = hitungJadwal($conn, "SELECT COUNT(*) AS total FROM jadwal_
                                                 data-bs-target="#modalHapusJadwal"
                                                 data-id="<?= (int) $jadwal['id']; ?>"
                                                 data-dokter="<?= htmlspecialchars($jadwal['nama_dokter'], ENT_QUOTES); ?>"
-                                                data-waktu="<?= htmlspecialchars($waktuLabel, ENT_QUOTES); ?>"
-                                            >
+                                                data-waktu="<?= htmlspecialchars($waktuLabel, ENT_QUOTES); ?>">
                                                 <i class="bi bi-trash3"></i>
                                             </button>
                                         </div>

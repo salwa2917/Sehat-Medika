@@ -13,7 +13,7 @@ if (empty($_SESSION['csrf_jadwal'])) {
     $_SESSION['csrf_jadwal'] = bin2hex(random_bytes(32));
 }
 
-// PROSES HAPUS JIKA REQUEST POST
+// proses hapus jadwal dokter
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $token = $_POST['csrf_token'] ?? '';
     $sessionToken = $_SESSION['csrf_jadwal'] ?? '';
@@ -46,7 +46,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         exit;
     }
 
-    // CEK APAKAH JADWAL MASIH DIGUNAKAN DI JANJI TEMU
+    // cek jadwal masi ada di janji temu
     $cekJanji = mysqli_prepare(
         $conn,
         "SELECT COUNT(*) AS total FROM janji_temu WHERE jadwal_id = ?"
@@ -111,21 +111,20 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     }
 }
 
-// JIKA DIAKSES LANGSUNG LEWAT GET (BUKAN DI-INCLUDE DARI INDEX.PHP)
+
 if (basename($_SERVER['PHP_SELF']) === 'hapus.php') {
     header("Location: index.php");
     exit;
 }
 ?>
 
-<!-- MODAL KONFIRMASI HAPUS JADWAL DOKTER -->
 <div class="modal fade" id="modalHapusJadwal" tabindex="-1" aria-labelledby="modalHapusJadwalLabel" aria-hidden="true">
     <div class="modal-dialog modal-dialog-centered">
         <div class="modal-content border-0 shadow-lg" style="border-radius: 20px;">
             <div class="modal-body p-4 text-center">
 
                 <div class="mx-auto mb-3 d-flex align-items-center justify-content-center"
-                     style="width:68px;height:68px;border-radius:20px;background:#FDE8E8;color:#D95353;font-size:30px;">
+                    style="width:68px;height:68px;border-radius:20px;background:#FDE8E8;color:#D95353;font-size:30px;">
                     <i class="bi bi-trash3"></i>
                 </div>
 

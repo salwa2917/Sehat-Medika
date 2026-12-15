@@ -10,7 +10,6 @@ if (session_status() === PHP_SESSION_NONE) {
 }
 
 $activeMenu = 'obat';
-$extraCss = BASE_URL . '/assets/css/admin/pemeriksaan-awal.css';
 
 $kolomObat = [];
 $resCols = mysqli_query($conn, "SHOW COLUMNS FROM obat");

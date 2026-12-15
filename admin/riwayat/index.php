@@ -11,7 +11,6 @@ if (session_status() === PHP_SESSION_NONE) {
 
 // PENGATURAN HALAMAN
 $activeMenu = 'riwayat-kunjungan';
-$extraCss   = BASE_URL . '/assets/css/admin/janji-temu.css';
 $extraJs    = BASE_URL . '/assets/js/lihat-semua.js';
 $baseUrl    = defined('BASE_URL') ? rtrim((string) BASE_URL, '/') : '';
 

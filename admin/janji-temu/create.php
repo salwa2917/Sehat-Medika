@@ -31,7 +31,6 @@ $mapHariKeNomor = [
     'Minggu' => 7,
 ];
 
-// Pastikan jadwal dokter tidak terkunci secara global agar status ketersediaan berlaku per masing-masing pasien
 mysqli_query(
     $conn,
     "UPDATE jadwal_dokter
@@ -39,7 +38,6 @@ mysqli_query(
      WHERE status = 'tidak_tersedia'"
 );
 
-// PETA DOKTER YANG MASIH DIBOOKING PER MASING-MASING PASIEN
 $dokterDibookingPerPasien = [];
 $queryDokterBooked = mysqli_query(
     $conn,
@@ -57,7 +55,7 @@ if ($queryDokterBooked) {
     }
 }
 
-// AMBIL DAFTAR PASIEN
+// daftar pasien
 $pasienList = [];
 $queryPasien = mysqli_query(
     $conn,
@@ -72,7 +70,7 @@ if ($queryPasien) {
     }
 }
 
-// AMBIL DAFTAR DOKTER BESERTA KETERSEDIAAN JADWALNYA
+// daftar dokter
 $dokterList = [];
 $queryDokter = mysqli_query(
     $conn,
@@ -93,7 +91,7 @@ if ($queryDokter) {
     }
 }
 
-// AMBIL DAFTAR JADWAL DOKTER
+// daftar jadwal dokter
 $jadwalList = [];
 $queryJadwal = mysqli_query(
     $conn,
@@ -110,7 +108,6 @@ if ($queryJadwal) {
     }
 }
 
-// REKAP KUOTA TERPAKAI PER JADWAL_ID DAN TANGGAL_KUNJUNGAN (MULAI HARI INI KE DEPAN)
 $terpakaiPerJadwalTanggal = [];
 $stmtRekapKuota = mysqli_prepare(
     $conn,
@@ -160,7 +157,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $error = 'Jam kunjungan wajib diisi.';
     }
 
-    // CEK PASIEN
     if ($error === '') {
         $cekPasien = mysqli_prepare($conn, "SELECT id FROM pasien WHERE id = ?");
         mysqli_stmt_bind_param($cekPasien, "i", $pasien_id);
@@ -171,7 +167,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         mysqli_stmt_close($cekPasien);
     }
 
-    // CEK DOKTER
     if ($error === '') {
         $cekDokter = mysqli_prepare($conn, "SELECT id FROM dokter WHERE id = ?");
         mysqli_stmt_bind_param($cekDokter, "i", $dokter_id);
@@ -182,7 +177,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         mysqli_stmt_close($cekDokter);
     }
 
-    // CEK JADWAL DOKTER & VALIDASI TANGGAL SESUAI HARI + JAM DALAM RENTANG PRAKTIK
     $jadwalDipilih = null;
     if ($error === '') {
         $cekJadwal = mysqli_prepare(

@@ -15,24 +15,33 @@ if (empty($_SESSION['csrf_pemeriksaan_awal'])) {
 }
 
 $activeMenu = 'pemeriksaan-awal';
+$jamBatasOperasional = defined('JAM_TUTUP_OPERASIONAL') ? JAM_TUTUP_OPERASIONAL : '17:00:00';
 
-// AUTO-BATALKAN JANJI TEMU YANG SUDAH LEWAT HARI H & BELUM ADA PEMERIKSAAN AWAL
-$conn->query(
+// OTOMATIS TANDAI 'tidak_hadir' JIKA MELEWATI JAM OPERASIONAL / TANGGAL KUNJUNGAN & BELUM ADA PEMERIKSAAN AWAL
+$stmtAutoTidakHadir = $conn->prepare(
     "UPDATE janji_temu jt
-     SET jt.status = 'dibatalkan',
+     SET jt.status = 'tidak_hadir',
          jt.catatan_admin = CASE
              WHEN jt.catatan_admin IS NULL OR TRIM(jt.catatan_admin) = ''
-             THEN 'Otomatis dibatalkan karena pemeriksaan awal belum dilakukan hingga tanggal kunjungan terlewati.'
+             THEN 'Otomatis ditandai tidak hadir karena melewati jam operasional sebelum pemeriksaan awal.'
              ELSE jt.catatan_admin
          END
      WHERE LOWER(TRIM(COALESCE(jt.status, ''))) IN ('disetujui', 'menunggu_pemeriksaan')
-       AND jt.tanggal_kunjungan < CURDATE()
+       AND (
+           jt.tanggal_kunjungan < CURDATE()
+           OR (jt.tanggal_kunjungan = CURDATE() AND CURTIME() > ?)
+       )
        AND NOT EXISTS (
            SELECT 1
            FROM pemeriksaan_awal pa
            WHERE pa.janji_temu_id = jt.id
        )"
 );
+if ($stmtAutoTidakHadir) {
+    $stmtAutoTidakHadir->bind_param("s", $jamBatasOperasional);
+    $stmtAutoTidakHadir->execute();
+    $stmtAutoTidakHadir->close();
+}
 
 if (!empty($_SESSION['flash_success'])) {
     $_SESSION['swal'] = [

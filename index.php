@@ -94,11 +94,46 @@ if (isset($conn) && $conn instanceof mysqli && !empty($doctors)) {
 }
 
 $baseUrl = defined('BASE_URL') ? rtrim((string) BASE_URL, '/') : '';
-$fallbackPhotos = [
-    'https://images.unsplash.com/photo-1612349317150-e413f6a5b16d?auto=format&fit=crop&w=700&q=85',
-    'https://images.unsplash.com/photo-1594824476967-48c8b964273f?auto=format&fit=crop&w=700&q=85',
-    'https://images.unsplash.com/photo-1551836022-d5d88e9218df?auto=format&fit=crop&w=700&q=85',
-];
+$urlPrefix = $baseUrl !== '' ? $baseUrl : '';
+
+// Foto default jika dokter belum punya foto di database atau file tidak ditemukan
+$defaultDoctorPhoto = $urlPrefix . '/assets/images/dokter.webp';
+
+function resolveDoctorPhotoSrc(string $fotoRaw, string $urlPrefix, string $defaultDoctorPhoto): string
+{
+    $clean = trim(str_replace('\\', '/', $fotoRaw));
+    if ($clean === '') {
+        return $defaultDoctorPhoto;
+    }
+
+    if (preg_match('#^https?://#i', $clean)) {
+        return $clean;
+    }
+
+    $rel = ltrim($clean, '/');
+    $fileName = basename($rel);
+    if ($fileName === '' || $fileName === '.' || $fileName === '..') {
+        return $defaultDoctorPhoto;
+    }
+
+    $candidates = [];
+    if (strpos($rel, '/') !== false) {
+        $candidates[] = $rel;
+    }
+    $candidates[] = 'storage/uploads/dokter/' . $fileName;
+    $candidates[] = 'assets/uploads/dokter/' . $fileName;
+    $candidates[] = 'uploads/dokter/' . $fileName;
+    $candidates[] = 'assets/images/dokter/' . $fileName;
+
+    foreach (array_unique($candidates) as $candidateRel) {
+        if (is_file(__DIR__ . '/' . $candidateRel)) {
+            $encoded = implode('/', array_map('rawurlencode', explode('/', $candidateRel)));
+            return $urlPrefix . '/' . $encoded;
+        }
+    }
+
+    return $defaultDoctorPhoto;
+}
 ?>
 <!DOCTYPE html>
 <html lang="id">
@@ -121,7 +156,7 @@ $fallbackPhotos = [
     <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" rel="stylesheet">
 
     <!-- Custom CSS -->
-    <link rel="stylesheet" href="<?= ($baseUrl !== '' ? $baseUrl : '') ?>/assets/css/index.css">
+    <link rel="stylesheet" href="<?= $urlPrefix ?>/assets/css/index.css">
 </head>
 
 <body>
@@ -228,7 +263,7 @@ $fallbackPhotos = [
                         </p>
 
                         <div class="hero-actions">
-                            <a href="<?= ($baseUrl !== '' ? $baseUrl : '') ?>/auth/login.php" class="btn btn-primary-custom">
+                            <a href="<?= $urlPrefix ?>/auth/login.php" class="btn btn-primary-custom">
                                 Buat Janji Sekarang
                                 <i class="bi bi-arrow-right"></i>
                             </a>
@@ -255,7 +290,7 @@ $fallbackPhotos = [
                         <div class="doctor-visual tilt-card">
 
                             <div class="doctor-image">
-                                <img src="/assets/images/dokter.jpeg" alt="Dokter Sehat Medika">
+                                <img src="<?= $urlPrefix ?>/assets/images/dokter.jpeg" alt="Dokter Sehat Medika">
                             </div>
 
                             <div class="doctor-overlay"></div>
@@ -360,13 +395,13 @@ $fallbackPhotos = [
 
                         <div class="about-image-main">
                             <img
-                                src="/assets/images/klinik.jpg"
+                                src="<?= $urlPrefix ?>/assets/images/klinik.jpg"
                                 alt="Pelayanan kesehatan">
                         </div>
 
                         <div class="about-image-small">
                             <img
-                                src="/assets/images/dokter1.jpg"
+                                src="<?= $urlPrefix ?>/assets/images/dokter1.jpg"
                                 alt="Pemeriksaan kesehatan">
                         </div>
 
@@ -543,7 +578,7 @@ $fallbackPhotos = [
 
             <div class="row g-4">
                 <?php if (!empty($doctors)): ?>
-                    <?php foreach ($doctors as $idx => $doc): ?>
+                    <?php foreach ($doctors as $doc): ?>
                         <?php
                         $docId = (int) ($doc['id'] ?? 0);
                         $namaDokter = (string) ($doc['nama_dokter'] ?? 'Dokter');
@@ -552,13 +587,8 @@ $fallbackPhotos = [
                         if ($deskripsi === '') {
                             $deskripsi = 'Tenaga medis profesional Sehat Medika yang siap memberikan pelayanan pemeriksaan dan konsultasi kesehatan terbaik untuk Anda.';
                         }
-                        $fotoFile = basename((string) ($doc['foto'] ?? ''));
 
-                        if ($fotoFile !== '') {
-                            $fotoSrc = ($baseUrl !== '' ? $baseUrl : '') . '/storage/uploads/dokter/' . rawurlencode($fotoFile);
-                        } else {
-                            $fotoSrc = $fallbackPhotos[$idx % count($fallbackPhotos)];
-                        }
+                        $fotoSrc = resolveDoctorPhotoSrc((string) ($doc['foto'] ?? ''), $urlPrefix, $defaultDoctorPhoto);
 
                         $jadwalList = $schedulesByDoctor[$docId] ?? [];
                         $teksJadwal = !empty($jadwalList) ? implode(' • ', $jadwalList) : 'Jadwal belum tersedia';
@@ -569,7 +599,8 @@ $fallbackPhotos = [
                                 <div class="doctor-card-image">
                                     <img
                                         src="<?= htmlspecialchars($fotoSrc); ?>"
-                                        alt="<?= htmlspecialchars($namaDokter); ?>">
+                                        alt="<?= htmlspecialchars($namaDokter); ?>"
+                                        onerror="this.onerror=null;this.src='<?= htmlspecialchars($defaultDoctorPhoto, ENT_QUOTES, 'UTF-8'); ?>';">
                                     <span class="doctor-specialty"><?= htmlspecialchars($spesialisasi); ?></span>
                                 </div>
                                 <div class="doctor-card-content">
@@ -629,7 +660,7 @@ $fallbackPhotos = [
                             <i class="bi bi-geo-alt"></i>
                         </div>
                         <h4>Alamat Klinik</h4>
-                        <p>Alamat klinik dapat disesuaikan dengan lokasi sebenarnya.</p>
+                        <p>Jl.Taman Pahlawan, Purwakarta, Jawa Barat.</p>
                     </div>
                 </div>
 
@@ -639,7 +670,7 @@ $fallbackPhotos = [
                             <i class="bi bi-telephone"></i>
                         </div>
                         <h4>Telepon</h4>
-                        <p>Nomor telepon klinik dapat ditambahkan di sini.</p>
+                        <p>(021) 555-0123 atau 0812-3456-7890.</p>
                     </div>
                 </div>
 
@@ -693,7 +724,7 @@ $fallbackPhotos = [
 
                 <div class="col-6 col-lg-4">
                     <h5>Informasi</h5>
-                    <a href="<?= ($baseUrl !== '' ? $baseUrl : '') ?>/auth/login.php">Pendaftaran</a>
+                    <a href="<?= $urlPrefix ?>/auth/login.php">Pendaftaran</a>
                     <a href="#contact">Kontak Kami</a>
                     <a href="#contact">Jam Operasional</a>
                 </div>
@@ -726,7 +757,7 @@ $fallbackPhotos = [
     <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
 
     <!-- Custom JS -->
-    <script src="<?= ($baseUrl !== '' ? $baseUrl : '') ?>/assets/js/index.js"></script>
+    <script src="<?= $urlPrefix ?>/assets/js/index.js"></script>
 
 </body>
 </html>

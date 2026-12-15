@@ -34,7 +34,6 @@ if ($dokterId < 1 && $namaDokterLogin !== '') {
 }
 
 $activeMenu = 'riwayat';
-$extraCss = BASE_URL . '/assets/css/admin/pemeriksaan-awal.css';
 
 $statusRiwayatList = [
     'menunggu_obat',

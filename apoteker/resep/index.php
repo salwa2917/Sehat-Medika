@@ -10,7 +10,6 @@ if (session_status() === PHP_SESSION_NONE) {
 }
 
 $activeMenu = 'resep-obat';
-$extraCss = BASE_URL . '/assets/css/admin/pemeriksaan-awal.css';
 
 $keyword = trim($_GET['cari'] ?? '');
 $whereSearch = '';

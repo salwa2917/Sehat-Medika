@@ -7,7 +7,7 @@ if (session_status() === PHP_SESSION_NONE) {
     session_start();
 }
 
-function daftarRole()
+function daftarRole(): array
 {
     return [
         'admin',
@@ -40,7 +40,7 @@ function redirectDashboard(string $role): never
     exit;
 }
 
-function wajibLogin()
+function wajibLogin(): void
 {
     if (!isset($_SESSION['user_id'])) {
         header('Location: ' . BASE_URL . '/auth/login.php');
@@ -60,12 +60,13 @@ function wajibRole(string $role): void
 {
     wajibLogin();
 
-    if ($_SESSION['role'] !== $role) {
-        redirectDashboard($_SESSION['role']);
+    if (($_SESSION['role'] ?? '') !== $role) {
+        $_SESSION['flash_error'] = 'Anda tidak memiliki akses.';
+        redirectDashboard((string) ($_SESSION['role'] ?? ''));
     }
 }
 
-function sudahLogin()
+function sudahLogin(): bool
 {
     return isset($_SESSION['user_id'])
         && isset($_SESSION['role'])

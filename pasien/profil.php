@@ -64,6 +64,7 @@ $kolomUsers     = [];
 $kolomPasien    = [];
 $errors         = [];
 $sukses         = '';
+$gagalSimpan    = '';
 
 $uploadDir = __DIR__ . '/../storage/uploads/pasien/';
 
@@ -403,7 +404,9 @@ if ($conn instanceof mysqli && $userId > 0) {
                 if ($fileTeruploadBaru !== null && is_file($uploadDir . $fileTeruploadBaru)) {
                     @unlink($uploadDir . $fileTeruploadBaru);
                 }
-                $errors[] = $e->getMessage() ?: 'Terjadi kesalahan saat menyimpan profil.';
+                $pesanGagal  = $e->getMessage() ?: 'Profil pasien gagal diperbarui.';
+                $gagalSimpan = $pesanGagal;
+                $errors[]    = $pesanGagal;
             }
         }
     }
@@ -431,17 +434,10 @@ require_once __DIR__ . '/../layouts/sidebar.php';
             </div>
         </div>
 
-        <?php if ($sukses !== ''): ?>
-            <div class="alert alert-success mb-4 fade-up">
-                <i class="bi bi-check-circle-fill me-2"></i>
-                <?= htmlspecialchars($sukses); ?>
-            </div>
-        <?php endif; ?>
-
         <?php if (!empty($errors)): ?>
             <div class="alert alert-danger mb-4 fade-up">
                 <i class="bi bi-exclamation-circle-fill me-2"></i>
-                <strong>Periksa kembali isian berikut:</strong>
+                <strong>Periksa kembali bagian berikut ini:</strong>
                 <ul class="mb-0 mt-1">
                     <?php foreach ($errors as $err): ?>
                         <li><?= htmlspecialchars($err); ?></li>
@@ -713,6 +709,26 @@ require_once __DIR__ . '/../layouts/sidebar.php';
         </div>
 
     </section>
+
+    <?php
+    $swalPayload = null;
+    if ($sukses !== '') {
+        $swalPayload = [
+            'title' => 'Berhasil!',
+            'text'  => $sukses,
+            'icon'  => 'success',
+        ];
+    } elseif ($gagalSimpan !== '') {
+        $swalPayload = [
+            'title' => 'Gagal Menyimpan',
+            'text'  => $gagalSimpan,
+            'icon'  => 'error',
+        ];
+    }
+    ?>
+    <div
+        id="dashboardFlash"
+        data-swal="<?= htmlspecialchars($swalPayload ? json_encode($swalPayload, JSON_UNESCAPED_UNICODE) : '', ENT_QUOTES, 'UTF-8'); ?>"></div>
 
 </main>
 

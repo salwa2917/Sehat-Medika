@@ -2,20 +2,18 @@
 require_once __DIR__ . '/../../config/app.php';
 require_once __DIR__ . '/../../config/auth.php';
 
-$conn = $GLOBALS['conn'];
+$conn =$GLOBALS['conn'];
 wajibRole('admin');
 
 if (session_status() === PHP_SESSION_NONE) {
     session_start();
 }
 
-$activeMenu = 'pemeriksaan-awal';
-$extraCss = BASE_URL . '/assets/css/admin/pemeriksaan-awal.css';
+$activeMenu = 'pemeriksaan-awal';$extraCss = BASE_URL . '/assets/css/admin/pemeriksaan-awal.css';
 
 $idParam = filter_input(INPUT_GET, 'id', FILTER_VALIDATE_INT);
 
-if (!$idParam || $idParam < 1) {
-    $_SESSION['swal'] = [
+if (!$idParam || $idParam < 1) {$_SESSION['swal'] = [
         'title' => 'Data Tidak Valid',
         'text'  => 'ID pemeriksaan awal tidak ditemukan.',
         'icon'  => 'error',
@@ -59,8 +57,7 @@ $sql = "
 ";
 
 $stmt = $conn->prepare($sql);
-if (!$stmt) {
-    $_SESSION['swal'] = [
+if (!$stmt) {$_SESSION['swal'] = [
         'title' => 'Gagal Memuat Data',
         'text'  => 'Terjadi kesalahan saat menyiapkan detail pemeriksaan awal.',
         'icon'  => 'error',
@@ -69,13 +66,10 @@ if (!$stmt) {
     exit;
 }
 
-$stmt->bind_param("iii", $idParam, $idParam, $idParam);
-$stmt->execute();
-$data = $stmt->get_result()->fetch_assoc();
-$stmt->close();
+$stmt->bind_param("iii", $idParam, $idParam,$idParam);
+$stmt->execute();$data = $stmt->get_result()->fetch_assoc();$stmt->close();
 
-if (!$data) {
-    $_SESSION['swal'] = [
+if (!$data) {$_SESSION['swal'] = [
         'title' => 'Data Tidak Ditemukan',
         'text'  => 'Data pemeriksaan awal tidak tersedia.',
         'icon'  => 'error',
@@ -84,9 +78,7 @@ if (!$data) {
     exit;
 }
 
-$pasienId = (int) ($data['pasien_id'] ?? 0);
-$namaSp = $data['nama_spesialisasi'] ?? 'Umum';
-$spId = !empty($data['spesialisasi_id']) ? (int) $data['spesialisasi_id'] : null;
+$pasienId = (int) ($data['pasien_id'] ?? 0);$namaSp = $data['nama_spesialisasi'] ?? 'Umum';$spId = !empty($data['spesialisasi_id']) ? (int)$data['spesialisasi_id'] : null;
 $ikonSp = function_exists('ikonSpesialisasi')
     ? ikonSpesialisasi($namaSp)
     : 'bi-hospital';
@@ -94,30 +86,26 @@ $kodeAntrean = function_exists('formatKodeAntrean')
     ? formatKodeAntrean(
         $conn,
         (string) $data['tanggal_kunjungan'],
-        $spId,
-        $namaSp,
-        (int) ($data['dokter_id'] ?? 0),
-        (string) $data['jam_kunjungan'],
+        $spId,$namaSp,
+        (int) ($data['dokter_id'] ?? 0), (string)$data['jam_kunjungan'],
         (int) $data['janji_temu_id']
     )
     : 'A-' . str_pad((string) $data['janji_temu_id'], 2, '0', STR_PAD_LEFT);
 
 $daftarAlergi = [];
 if ($pasienId > 0) {
-    $stmtAlergi = $conn->prepare(
+    $stmtAlergi =$conn->prepare(
         "SELECT nama_obat, reaksi, tingkat, catatan
          FROM alergi_obat
          WHERE pasien_id = ?
          ORDER BY id ASC"
     );
-    if ($stmtAlergi) {
-        $stmtAlergi->bind_param("i", $pasienId);
-        $stmtAlergi->execute();
-        $resAlergi = $stmtAlergi->get_result();
-        while ($resAlergi && ($rowAlergi = $resAlergi->fetch_assoc())) {
+    if ($stmtAlergi) {$stmtAlergi->bind_param("i", $pasienId);$stmtAlergi->execute();
+        $resAlergi =$stmtAlergi->get_result();
+        while ($resAlergi && ($rowAlergi =$resAlergi->fetch_assoc())) {
             $namaAlg = trim((string) ($rowAlergi['nama_obat'] ?? ''));
             if ($namaAlg !== '') {
-                $daftarAlergi[] = $rowAlergi;
+                $daftarAlergi[] =$rowAlergi;
             }
         }
         $stmtAlergi->close();
@@ -125,20 +113,17 @@ if ($pasienId > 0) {
 }
 
 $statusJanji = strtolower(trim((string) ($data['status_janji'] ?? 'menunggu')));
-$labelStatusJanji = ucwords(str_replace('_', ' ', $statusJanji));
+$labelStatusJanji = ucwords(str_replace('_', ' ',$statusJanji));
 
 $statusPillStyle = 'background:#FFF4E5;color:#C87D12;';
 $statusIconClass = 'bi-hourglass-split';
-if (in_array($statusJanji, ['disetujui', 'selesai', 'terlaksana'], true)) {
-    $statusPillStyle = 'background:#E6F7EE;color:#1E8E5A;';
+if (in_array($statusJanji, ['disetujui', 'selesai', 'terlaksana'], true)) {$statusPillStyle = 'background:#E6F7EE;color:#1E8E5A;';
     $statusIconClass = 'bi-check-circle-fill';
-} elseif (in_array($statusJanji, ['ditolak', 'dibatalkan'], true)) {
-    $statusPillStyle = 'background:#FDECEC;color:#D64550;';
+} elseif (in_array($statusJanji, ['ditolak', 'dibatalkan', 'tidak_hadir'], true)) {$statusPillStyle = 'background:#FDECEC;color:#D64550;';
     $statusIconClass = 'bi-x-circle-fill';
 }
 
-$tglDicatat = !empty($data['created_at']) ? date('d-m-Y', strtotime($data['created_at'])) : '-';
-$jamDicatat = !empty($data['created_at']) ? date('H:i', strtotime($data['created_at'])) . ' WIB' : '-';
+$tglDicatat = !empty($data['created_at']) ? date('d-m-Y', strtotime($data['created_at'])) : '-';$jamDicatat = !empty($data['created_at']) ? date('H:i', strtotime($data['created_at'])) . ' WIB' : '-';
 ?>
 
 <?php require_once __DIR__ . '/../../layouts/header.php'; ?>
@@ -257,21 +242,21 @@ $jamDicatat = !empty($data['created_at']) ? date('H:i', strtotime($data['created
                         <label>Riwayat Alergi Obat</label>
                         <?php if (!empty($daftarAlergi)): ?>
                             <div class="d-flex flex-column gap-2 mt-2">
-                                <?php foreach ($daftarAlergi as $alg): ?>
+                                <?php foreach ($daftarAlergi as$alg): ?>
                                     <div class="detail-item">
                                         <strong class="text-danger"><?= htmlspecialchars($alg['nama_obat'] ?? '-'); ?></strong>
                                         <div class="row g-2 mt-1">
                                             <div class="col-md-4">
                                                 <small class="form-text d-block">Reaksi</small>
-                                                <strong><?= htmlspecialchars(!empty($alg['reaksi']) ? $alg['reaksi'] : '-'); ?></strong>
+                                                <strong><?= htmlspecialchars(!empty($alg['reaksi']) ?$alg['reaksi'] : '-'); ?></strong>
                                             </div>
                                             <div class="col-md-4">
                                                 <small class="form-text d-block">Tingkat</small>
-                                                <strong><?= htmlspecialchars(!empty($alg['tingkat']) ? $alg['tingkat'] : '-'); ?></strong>
+                                                <strong><?= htmlspecialchars(!empty($alg['tingkat']) ?$alg['tingkat'] : '-'); ?></strong>
                                             </div>
                                             <div class="col-md-4">
                                                 <small class="form-text d-block">Catatan</small>
-                                                <strong><?= htmlspecialchars(!empty($alg['catatan']) ? $alg['catatan'] : '-'); ?></strong>
+                                                <strong><?= htmlspecialchars(!empty($alg['catatan']) ?$alg['catatan'] : '-'); ?></strong>
                                             </div>
                                         </div>
                                     </div>

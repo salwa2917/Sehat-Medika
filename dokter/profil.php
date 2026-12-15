@@ -19,7 +19,7 @@ if (empty($_SESSION['csrf_profil'])) {
 $csrfToken = $_SESSION['csrf_profil'];
 
 $pageTitle  = 'Profil Dokter';
-$breadcrumb = 'Lihat dan perbarui informasi akun serta profil praktik dokter Anda.';
+$breadcrumb = 'Lihat dan perbarui informasi akun serta data diri dokter Anda.';
 $activeMenu = 'profil';
 
 function ambilKolomTabel(mysqli $conn, string $tabel): array
@@ -67,6 +67,9 @@ $kolomUsers       = [];
 $kolomDokter      = [];
 $errors           = [];
 $sukses           = '';
+$gagalSimpan      = '';
+
+$uploadDir = __DIR__ . '/../storage/uploads/dokter/';
 
 if ($conn instanceof mysqli && $userId > 0) {
     $kolomUsers  = ambilKolomTabel($conn, 'users');
@@ -88,7 +91,6 @@ if ($conn instanceof mysqli && $userId > 0) {
         mysqli_stmt_close($stmtU);
     }
 
-    // Cari data dokter secara bertingkat agar tidak terlewat jika user_id di tabel dokter bernilai NULL
     $rowD = null;
     if ($dokterId > 0) {
         $stmtD = mysqli_prepare($conn, "SELECT * FROM dokter WHERE id = ? LIMIT 1");
@@ -143,14 +145,14 @@ if ($conn instanceof mysqli && $userId > 0) {
     }
 
     if ($rowD) {
-        $dokterId               = (int) ($rowD['id'] ?? $dokterId);
-        $_SESSION['dokter_id']  = $dokterId;
-        $namaUser               = (string) ($rowD['nama_dokter'] ?? $namaUser);
-        $noHp                   = (string) ($rowD['no_hp'] ?? $rowD['telepon'] ?? $rowD['no_telepon'] ?? '');
-        $noStr                  = (string) ($rowD['no_str'] ?? '');
-        $jenisKelamin           = (string) ($rowD['jenis_kelamin'] ?? '');
-        $alamat                 = (string) ($rowD['alamat'] ?? '');
-        $deskripsi              = (string) ($rowD['deskripsi'] ?? '');
+        $dokterId              = (int) ($rowD['id'] ?? $dokterId);
+        $_SESSION['dokter_id'] = $dokterId;
+        $namaUser              = (string) ($rowD['nama_dokter'] ?? $namaUser);
+        $noHp                  = (string) ($rowD['no_hp'] ?? $rowD['telepon'] ?? $rowD['no_telepon'] ?? '');
+        $noStr                 = (string) ($rowD['no_str'] ?? '');
+        $jenisKelamin          = (string) ($rowD['jenis_kelamin'] ?? '');
+        $alamat                = (string) ($rowD['alamat'] ?? '');
+        $deskripsi             = (string) ($rowD['deskripsi'] ?? '');
         if (!empty($rowD['foto'])) {
             $fotoLama = (string) $rowD['foto'];
         }
@@ -188,7 +190,7 @@ if ($conn instanceof mysqli && $userId > 0) {
         $konfirmasiPass = (string) ($_POST['konfirmasi_password'] ?? '');
 
         if ($namaInput === '') {
-            $errors[] = 'Nama lengkap dokter wajib diisi.';
+            $errors[] = 'Nama lengkap wajib diisi.';
         }
         if ($emailInput === '' || !filter_var($emailInput, FILTER_VALIDATE_EMAIL)) {
             $errors[] = 'Email wajib diisi dengan format yang valid.';
@@ -230,16 +232,18 @@ if ($conn instanceof mysqli && $userId > 0) {
             }
         }
 
-        $namaFileFoto = $fotoLama;
-        $adaKolomFoto = in_array('foto', $kolomDokter, true) || in_array('foto', $kolomUsers, true);
+        $namaFileFoto      = $fotoLama;
+        $fileTeruploadBaru = null;
+        $adaKolomFoto      = in_array('foto', $kolomDokter, true) || in_array('foto', $kolomUsers, true);
 
-        if (empty($errors) && $adaKolomFoto && isset($_FILES['foto']) && $_FILES['foto']['error'] !== UPLOAD_ERR_NO_FILE) {
-            $errCode = (int) ($_FILES['foto']['error'] ?? UPLOAD_ERR_NO_FILE);
-
-            if ($errCode === UPLOAD_ERR_INI_SIZE || $errCode === UPLOAD_ERR_FORM_SIZE) {
-                $errors[] = 'Ukuran file foto melebihi batas maksimal yang diizinkan server (2 MB).';
-            } elseif ($errCode !== UPLOAD_ERR_OK) {
-                $errors[] = 'Gagal mengunggah foto profil (Kode error: ' . $errCode . ').';
+        if (
+            empty($errors)
+            && $adaKolomFoto
+            && !empty($_FILES['foto']['name'])
+            && (int) $_FILES['foto']['error'] !== UPLOAD_ERR_NO_FILE
+        ) {
+            if ((int) $_FILES['foto']['error'] !== UPLOAD_ERR_OK) {
+                $errors[] = 'Gagal mengunggah foto profil.';
             } elseif ((int) $_FILES['foto']['size'] > 2 * 1024 * 1024) {
                 $errors[] = 'Ukuran foto maksimal 2 MB.';
             } else {
@@ -248,18 +252,15 @@ if ($conn instanceof mysqli && $userId > 0) {
                 if (!in_array($ext, $allowedExt, true)) {
                     $errors[] = 'Format foto harus JPG, JPEG, PNG, atau WEBP.';
                 } else {
-                    $uploadDir = __DIR__ . '/../storage/uploads/dokter/';
                     if (!is_dir($uploadDir)) {
                         mkdir($uploadDir, 0775, true);
                     }
                     $namaBaru = 'dokter_' . ($dokterId > 0 ? $dokterId : $userId) . '_' . time() . '.' . $ext;
-                    if (is_uploaded_file($_FILES['foto']['tmp_name']) && move_uploaded_file($_FILES['foto']['tmp_name'], $uploadDir . $namaBaru)) {
-                        if ($fotoLama !== '' && basename($fotoLama) !== $namaBaru && is_file($uploadDir . basename($fotoLama))) {
-                            @unlink($uploadDir . basename($fotoLama));
-                        }
-                        $namaFileFoto = $namaBaru;
+                    if (move_uploaded_file($_FILES['foto']['tmp_name'], $uploadDir . $namaBaru)) {
+                        $fileTeruploadBaru = $namaBaru;
+                        $namaFileFoto      = $namaBaru;
                     } else {
-                        $errors[] = 'Gagal menyimpan file foto profil ke folder penyimpanan.';
+                        $errors[] = 'Gagal menyimpan file foto profil.';
                     }
                 }
             }
@@ -283,10 +284,10 @@ if ($conn instanceof mysqli && $userId > 0) {
                     $typesU .= "s";
                     $valU[]  = $emailInput;
                 }
-                if (in_array('foto', $kolomUsers, true)) {
+                if (in_array('foto', $kolomUsers, true) && $fileTeruploadBaru !== null) {
                     $setU[]  = "foto = ?";
                     $typesU .= "s";
-                    $valU[]  = $namaFileFoto !== '' ? $namaFileFoto : null;
+                    $valU[]  = $namaFileFoto;
                 }
                 if ($inginUbahPassword && $passwordBaru !== '' && in_array('password', $kolomUsers, true)) {
                     $hashPass = password_hash($passwordBaru, PASSWORD_DEFAULT);
@@ -359,10 +360,10 @@ if ($conn instanceof mysqli && $userId > 0) {
                         $typesD .= "s";
                         $valD[]  = $deskripsiInput !== '' ? $deskripsiInput : null;
                     }
-                    if (in_array('foto', $kolomDokter, true)) {
+                    if (in_array('foto', $kolomDokter, true) && $fileTeruploadBaru !== null) {
                         $setD[]  = "foto = ?";
                         $typesD .= "s";
-                        $valD[]  = $namaFileFoto !== '' ? $namaFileFoto : null;
+                        $valD[]  = $namaFileFoto;
                     }
 
                     if (!empty($setD)) {
@@ -383,6 +384,13 @@ if ($conn instanceof mysqli && $userId > 0) {
 
                 mysqli_commit($conn);
 
+                if ($fileTeruploadBaru !== null && $fotoLama !== '') {
+                    $fotoLamaPath = $uploadDir . basename($fotoLama);
+                    if (is_file($fotoLamaPath) && basename($fotoLama) !== $fileTeruploadBaru) {
+                        @unlink($fotoLamaPath);
+                    }
+                }
+
                 if ($inginUbahPassword && isset($hashPass)) {
                     $passwordHashDb = $hashPass;
                 }
@@ -399,7 +407,12 @@ if ($conn instanceof mysqli && $userId > 0) {
                 $sukses           = 'Profil dokter berhasil diperbarui.';
             } catch (Throwable $e) {
                 mysqli_rollback($conn);
-                $errors[] = $e->getMessage() ?: 'Terjadi kesalahan saat menyimpan profil.';
+                if ($fileTeruploadBaru !== null && is_file($uploadDir . $fileTeruploadBaru)) {
+                    @unlink($uploadDir . $fileTeruploadBaru);
+                }
+                $pesanGagal  = $e->getMessage() ?: 'Profil dokter gagal diperbarui.';
+                $gagalSimpan = $pesanGagal;
+                $errors[]    = $pesanGagal;
             }
         }
     }
@@ -423,21 +436,14 @@ require_once __DIR__ . '/../layouts/sidebar.php';
             <div>
                 <span class="heading-label">INFORMASI AKUN</span>
                 <h2>Profil Dokter</h2>
-                <p>Kelola informasi akun, foto profil, data praktik, dan keamanan kata sandi Anda.</p>
+                <p>Kelola informasi akun, foto profil, data diri dokter, dan keamanan kata sandi Anda.</p>
             </div>
         </div>
-
-        <?php if ($sukses !== ''): ?>
-            <div class="alert alert-success mb-4 fade-up">
-                <i class="bi bi-check-circle-fill me-2"></i>
-                <?= htmlspecialchars($sukses); ?>
-            </div>
-        <?php endif; ?>
 
         <?php if (!empty($errors)): ?>
             <div class="alert alert-danger mb-4 fade-up">
                 <i class="bi bi-exclamation-circle-fill me-2"></i>
-                <strong>Periksa kembali isian berikut:</strong>
+                <strong>Periksa kembali bagian berikut ini:</strong>
                 <ul class="mb-0 mt-1">
                     <?php foreach ($errors as $err): ?>
                         <li><?= htmlspecialchars($err); ?></li>
@@ -467,7 +473,7 @@ require_once __DIR__ . '/../layouts/sidebar.php';
                                         style="width: 100%; height: 100%; object-fit: cover;"
                                         onerror="this.style.display='none'; document.getElementById('fotoFallbackIcon').classList.remove('d-none');"
                                     >
-                                    <i id="fotoFallbackIcon" class="bi bi-person-badge-fill text-primary d-none" style="font-size: 2.5rem;"></i>
+                                    <i id="fotoFallbackIcon" class="bi bi-person-fill text-primary d-none" style="font-size: 2.5rem;"></i>
                                 <?php else: ?>
                                     <img
                                         id="fotoPreviewImg"
@@ -476,7 +482,7 @@ require_once __DIR__ . '/../layouts/sidebar.php';
                                         class="d-none"
                                         style="width: 100%; height: 100%; object-fit: cover;"
                                     >
-                                    <i id="fotoFallbackIcon" class="bi bi-person-badge-fill text-primary" style="font-size: 2.5rem;"></i>
+                                    <i id="fotoFallbackIcon" class="bi bi-person-fill text-primary" style="font-size: 2.5rem;"></i>
                                 <?php endif; ?>
                             </div>
                         </div>
@@ -498,7 +504,7 @@ require_once __DIR__ . '/../layouts/sidebar.php';
 
                     <div class="row g-3 mt-1">
                         <div class="col-md-6">
-                            <label for="nama" class="form-label">Nama Lengkap &amp; Gelar <span class="text-danger">*</span></label>
+                            <label for="nama" class="form-label">Nama Lengkap <span class="text-danger">*</span></label>
                             <input
                                 type="text"
                                 name="nama"
@@ -526,7 +532,7 @@ require_once __DIR__ . '/../layouts/sidebar.php';
                 <div class="form-section">
                     <div class="form-section-title">
                         <i class="bi bi-person-vcard"></i>
-                        <h6>Informasi Pribadi &amp; Praktik Dokter</h6>
+                        <h6>Informasi Pribadi Dokter</h6>
                     </div>
 
                     <div class="row g-3">
@@ -609,22 +615,24 @@ require_once __DIR__ . '/../layouts/sidebar.php';
                                     name="alamat"
                                     id="alamat"
                                     class="form-control"
-                                    rows="2"
+                                    rows="3"
                                     placeholder="Masukkan alamat lengkap Anda"
                                 ><?= htmlspecialchars($alamat); ?></textarea>
                             </div>
                         <?php endif; ?>
 
-                        <div class="col-12">
-                            <label for="deskripsi" class="form-label">Deskripsi / Profil Singkat</label>
-                            <textarea
-                                name="deskripsi"
-                                id="deskripsi"
-                                class="form-control"
-                                rows="3"
-                                placeholder="Tuliskan pengalaman atau profil singkat praktik Anda"
-                            ><?= htmlspecialchars($deskripsi); ?></textarea>
-                        </div>
+                        <?php if (!empty($kolomDokter) && in_array('deskripsi', $kolomDokter, true)): ?>
+                            <div class="col-12">
+                                <label for="deskripsi" class="form-label">Deskripsi / Profil Singkat</label>
+                                <textarea
+                                    name="deskripsi"
+                                    id="deskripsi"
+                                    class="form-control"
+                                    rows="3"
+                                    placeholder="Tuliskan pengalaman atau profil singkat praktik Anda"
+                                ><?= htmlspecialchars($deskripsi); ?></textarea>
+                            </div>
+                        <?php endif; ?>
                     </div>
                 </div>
 
@@ -715,6 +723,26 @@ require_once __DIR__ . '/../layouts/sidebar.php';
         </div>
 
     </section>
+
+    <?php
+    $swalPayload = null;
+    if ($sukses !== '') {
+        $swalPayload = [
+            'title' => 'Berhasil!',
+            'text'  => $sukses,
+            'icon'  => 'success',
+        ];
+    } elseif ($gagalSimpan !== '') {
+        $swalPayload = [
+            'title' => 'Gagal Menyimpan',
+            'text'  => $gagalSimpan,
+            'icon'  => 'error',
+        ];
+    }
+    ?>
+    <div
+        id="dashboardFlash"
+        data-swal="<?= htmlspecialchars($swalPayload ? json_encode($swalPayload, JSON_UNESCAPED_UNICODE) : '', ENT_QUOTES, 'UTF-8'); ?>"></div>
 
 </main>
 

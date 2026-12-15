@@ -33,7 +33,6 @@ if ($dokterId < 1 && $namaDokterLogin !== '') {
 }
 
 $activeMenu = 'riwayat';
-$extraCss = BASE_URL . '/assets/css/admin/pemeriksaan-awal.css';
 
 $janjiId = filter_input(INPUT_GET, 'id', FILTER_VALIDATE_INT);
 

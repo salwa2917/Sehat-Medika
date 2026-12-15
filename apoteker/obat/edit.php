@@ -10,8 +10,6 @@ if (session_status() === PHP_SESSION_NONE) {
 }
 
 $activeMenu = 'obat';
-$extraCss = BASE_URL . '/assets/css/admin/pemeriksaan-awal.css';
-
 $obatId = filter_input(INPUT_GET, 'id', FILTER_VALIDATE_INT);
 
 if (!$obatId || $obatId < 1) {

@@ -334,7 +334,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     'text'  => 'Janji temu Anda sudah tercatat.',
                     'icon'  => 'success',
                 ];
-                header("Location: show.php?id=" . $newId);
+                header("Location: index.php");
                 exit;
             } catch (Throwable $e) {
                 mysqli_rollback($conn);

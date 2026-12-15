@@ -12,10 +12,7 @@ if (session_status() === PHP_SESSION_NONE) {
 $activeMenu = 'pembayaran';
 $userId = (int) ($_SESSION['user_id'] ?? 0);
 
-/**
- * Mengambil catatan per obat dari kolom resep_obat.catatan
- * Format yang disimpan apoteker: [Nama Obat] Catatan...
- */
+
 function ekstrakCatatanObatDariResep(string $catatanMentah): array
 {
     $hasil = [];

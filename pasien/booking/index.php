@@ -247,7 +247,7 @@ $statusLabelMap = [
             <div class="content-card-header">
                 <div>
                     <h5>Daftar Booking Aktif Saya</h5>
-                    <p>Cari, saring, dan kelola booking aktif. Booking yang sudah diperiksa otomatis pindah ke Riwayat Pemeriksaan.</p>
+                    <p>Booking dan nomor antrean Anda dalam pemeriksaan.</p>
                 </div>
 
                 <span class="data-count">
@@ -314,7 +314,7 @@ $statusLabelMap = [
                             <th>Tanggal &amp; Jam</th>
                             <th>Keluhan</th>
                             <th>Status</th>
-                            <th width="15%" class="text-center">Aksi</th>
+                            <th width="16%" class="text-center">Aksi</th>
                         </tr>
                     </thead>
 
@@ -353,11 +353,12 @@ $statusLabelMap = [
                                     )
                                     : 'A-' . str_pad((string) $row['id'], 2, '0', STR_PAD_LEFT);
 
-                                $infoHapus = ($pasien['nama'] ?? 'Pasien') . ' - ' . $row['nama_dokter'];
-                                $jadwalHapus = $tglFormatted . ' (' . $jamFormatted . ' WIB)';
+                                $infoBooking = ($pasien['nama'] ?? 'Pasien') . ' - ' . $row['nama_dokter'];
+                                $jadwalBooking = $tglFormatted . ' (' . $jamFormatted . ' WIB)';
 
                                 $bisaEdit = in_array($status, ['menunggu', 'disetujui'], true);
-                                $bisaHapus = in_array($status, ['menunggu', 'disetujui'], true);
+                                $bisaBatalkan = in_array($status, ['menunggu', 'disetujui'], true);
+                                $bisaHapusPermanen = in_array($status, ['dibatalkan', 'ditolak'], true);
                                 ?>
                                 <tr>
                                     <td>
@@ -421,16 +422,31 @@ $statusLabelMap = [
                                                 </a>
                                             <?php endif; ?>
 
-                                            <?php if ($bisaHapus): ?>
+                                            <?php if ($bisaBatalkan): ?>
                                                 <button
                                                     type="button"
                                                     class="action-btn delete-btn border-0"
-                                                    title="Batalkan / Hapus"
+                                                    title="Batalkan Booking"
+                                                    data-bs-toggle="modal"
+                                                    data-bs-target="#modalBatalBookingPasien"
+                                                    data-id="<?= (int) $row['id']; ?>"
+                                                    data-info="<?= htmlspecialchars($infoBooking, ENT_QUOTES); ?>"
+                                                    data-jadwal="<?= htmlspecialchars($jadwalBooking, ENT_QUOTES); ?>"
+                                                >
+                                                    <i class="bi bi-x-circle"></i>
+                                                </button>
+                                            <?php endif; ?>
+
+                                            <?php if ($bisaHapusPermanen): ?>
+                                                <button
+                                                    type="button"
+                                                    class="action-btn delete-btn border-0"
+                                                    title="Hapus Permanen"
                                                     data-bs-toggle="modal"
                                                     data-bs-target="#modalHapusBookingPasien"
                                                     data-id="<?= (int) $row['id']; ?>"
-                                                    data-info="<?= htmlspecialchars($infoHapus, ENT_QUOTES); ?>"
-                                                    data-jadwal="<?= htmlspecialchars($jadwalHapus, ENT_QUOTES); ?>"
+                                                    data-info="<?= htmlspecialchars($infoBooking, ENT_QUOTES); ?>"
+                                                    data-jadwal="<?= htmlspecialchars($jadwalBooking, ENT_QUOTES); ?>"
                                                 >
                                                     <i class="bi bi-trash3"></i>
                                                 </button>

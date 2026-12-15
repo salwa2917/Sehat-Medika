@@ -34,7 +34,6 @@ if ($dokterId < 1 && $namaDokterLogin !== '') {
 }
 
 $activeMenu = 'pemeriksaan';
-$extraCss = BASE_URL . '/assets/css/admin/pemeriksaan-awal.css';
 
 $labelStatusMap = [
     'menunggu'             => 'Menunggu',

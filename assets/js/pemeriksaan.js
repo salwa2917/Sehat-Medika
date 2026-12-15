@@ -1,5 +1,5 @@
 document.addEventListener('DOMContentLoaded', function () {
-    // --- BAGIAN 1: ALERGI OBAT (PEMERIKSAAN AWAL: CREATE & EDIT) ---
+    // alergi obat (pemeriksaan dokter)
     const btnToggleAlergi = document.getElementById('btnToggleAlergi');
     const wadahAlergi = document.getElementById('wadahAlergiObat');
     const daftarAlergi = document.getElementById('daftarBarisAlergi');
@@ -78,7 +78,7 @@ document.addEventListener('DOMContentLoaded', function () {
         });
     }
 
-    // --- BAGIAN 2: RESEP OBAT (PEMERIKSAAN DOKTER) ---
+    // resep obat (pemeriksaan dokter)
     const containerObat = document.getElementById('daftarItemObat');
     const btnTambahObat = document.getElementById('btnTambahObat');
 

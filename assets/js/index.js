@@ -1,6 +1,5 @@
 document.addEventListener("DOMContentLoaded", function () {
-
-    // PAGE LOADER
+    // loader page
     const pageLoader = document.getElementById("pageLoader");
 
     window.addEventListener("load", function () {
@@ -11,8 +10,7 @@ document.addEventListener("DOMContentLoaded", function () {
         }
     });
 
-
-    // NAVBAR SCROLL EFFECT
+    // navbar scroll
     const navbar = document.getElementById("mainNavbar");
 
     function handleNavbar() {
@@ -27,15 +25,14 @@ document.addEventListener("DOMContentLoaded", function () {
     window.addEventListener("scroll", handleNavbar);
     handleNavbar();
 
-
-    // ACTIVE NAVIGATION
+    // navbar active
     const sections = document.querySelectorAll("section[id]");
     const navLinks = document.querySelectorAll(".nav-link");
 
     function updateActiveNavigation() {
         let currentSection = "";
 
-        sections.forEach(section => {
+        sections.forEach((section) => {
             const sectionTop = section.offsetTop - 150;
 
             if (window.scrollY >= sectionTop) {
@@ -43,7 +40,7 @@ document.addEventListener("DOMContentLoaded", function () {
             }
         });
 
-        navLinks.forEach(link => {
+        navLinks.forEach((link) => {
             link.classList.remove("active");
 
             if (link.getAttribute("href") === "#" + currentSection) {
@@ -54,11 +51,10 @@ document.addEventListener("DOMContentLoaded", function () {
 
     window.addEventListener("scroll", updateActiveNavigation);
 
-
-    // CLOSE MOBILE NAVBAR
+    // close navbar(mobile)
     const navbarContent = document.getElementById("navbarContent");
 
-    navLinks.forEach(link => {
+    navLinks.forEach((link) => {
         link.addEventListener("click", function () {
             if (navbarContent && navbarContent.classList.contains("show")) {
                 bootstrap.Collapse.getOrCreateInstance(navbarContent).hide();
@@ -66,33 +62,32 @@ document.addEventListener("DOMContentLoaded", function () {
         });
     });
 
-
-    // SCROLL REVEAL
+    // scroll reveal animation
     const revealElements = document.querySelectorAll(".reveal");
 
-    const observer = new IntersectionObserver((entries, obs) => {
-        entries.forEach(entry => {
-            if (entry.isIntersecting) {
-                entry.target.classList.add("show");
-                obs.unobserve(entry.target);
-            }
-        });
-    }, {
-        threshold: 0.12
-    });
+    const observer = new IntersectionObserver(
+        (entries, obs) => {
+            entries.forEach((entry) => {
+                if (entry.isIntersecting) {
+                    entry.target.classList.add("show");
+                    obs.unobserve(entry.target);
+                }
+            });
+        },
+        {
+            threshold: 0.12,
+        },
+    );
 
-    revealElements.forEach(element => {
+    revealElements.forEach((element) => {
         observer.observe(element);
     });
-
 
     // 3D TILT EFFECT
     const tiltCards = document.querySelectorAll(".tilt-card");
 
-    tiltCards.forEach(card => {
-
+    tiltCards.forEach((card) => {
         card.addEventListener("mousemove", function (event) {
-
             if (window.innerWidth < 768) return;
 
             const rect = card.getBoundingClientRect();
@@ -106,17 +101,13 @@ document.addEventListener("DOMContentLoaded", function () {
             const rotateY = ((x - centerX) / centerX) * 5;
             const rotateX = ((centerY - y) / centerY) * 5;
 
-            card.style.transform =
-                `perspective(1000px) rotateX(${rotateX}deg) rotateY(${rotateY}deg)`;
+            card.style.transform = `perspective(1000px) rotateX(${rotateX}deg) rotateY(${rotateY}deg)`;
         });
 
         card.addEventListener("mouseleave", function () {
-            card.style.transform =
-                "perspective(1000px) rotateX(0deg) rotateY(0deg)";
+            card.style.transform = "perspective(1000px) rotateX(0deg) rotateY(0deg)";
         });
-
     });
-
 
     // DOCTOR DETAIL MODAL
     const doctorModal = document.getElementById("doctorDetailModal");
@@ -127,7 +118,8 @@ document.addEventListener("DOMContentLoaded", function () {
             if (!trigger) return;
 
             const nama = trigger.getAttribute("data-nama") || "Dokter";
-            const spesialisasi = trigger.getAttribute("data-spesialisasi") || "Dokter Umum";
+            const spesialisasi =
+                trigger.getAttribute("data-spesialisasi") || "Dokter Umum";
             const foto = trigger.getAttribute("data-foto") || "";
             const deskripsi = trigger.getAttribute("data-deskripsi") || "";
             const jadwalRaw = trigger.getAttribute("data-jadwal") || "[]";
@@ -160,7 +152,8 @@ document.addEventListener("DOMContentLoaded", function () {
                     jadwalArr.forEach(function (item) {
                         const li = document.createElement("li");
                         li.className = "d-flex align-items-center gap-2 py-1";
-                        li.innerHTML = '<i class="bi bi-clock text-success"></i><span></span>';
+                        li.innerHTML =
+                            '<i class="bi bi-clock text-success"></i><span></span>';
                         li.querySelector("span").textContent = item;
                         elJadwalList.appendChild(li);
                     });
@@ -174,19 +167,19 @@ document.addEventListener("DOMContentLoaded", function () {
         });
     }
 
-
     // APPOINTMENT DATE MINIMUM
     const visitDate = document.getElementById("visitDate");
 
     if (visitDate) {
         const today = new Date();
         const localDate = new Date(
-            today.getTime() - today.getTimezoneOffset() * 60000
-        ).toISOString().split("T")[0];
+            today.getTime() - today.getTimezoneOffset() * 60000,
+        )
+            .toISOString()
+            .split("T")[0];
 
         visitDate.min = localDate;
     }
-
 
     // TOAST NOTIFICATION
     const toast = document.getElementById("customToast");
@@ -206,7 +199,6 @@ document.addEventListener("DOMContentLoaded", function () {
         }, 3500);
     }
 
-
     // APPOINTMENT FORM DEMO
     const appointmentForm = document.getElementById("appointmentForm");
 
@@ -220,9 +212,7 @@ document.addEventListener("DOMContentLoaded", function () {
             }
 
             if (visitDate) {
-                const selectedDate = new Date(
-                    visitDate.value + "T00:00:00"
-                );
+                const selectedDate = new Date(visitDate.value + "T00:00:00");
 
                 const today = new Date();
                 today.setHours(0, 0, 0, 0);
@@ -234,18 +224,16 @@ document.addEventListener("DOMContentLoaded", function () {
             }
 
             showToast(
-                "Formulir berhasil diperiksa. Fitur penyimpanan akan dihubungkan ke database."
+                "Formulir berhasil diperiksa. Fitur penyimpanan akan dihubungkan ke database.",
             );
 
             appointmentForm.reset();
         });
     }
 
-
     // CURRENT YEAR
     const yearEl = document.getElementById("currentYear");
     if (yearEl) {
         yearEl.textContent = new Date().getFullYear();
     }
-
 });

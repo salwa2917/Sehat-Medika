@@ -7,15 +7,13 @@ $conn = $GLOBALS['conn'];
 
 wajibRole('admin');
 
-// Notifikasi login sukses
+// Notifikasi login sukses & akses ditolak
 $loginSukses = $_SESSION['login_sukses'] ?? '';
-unset($_SESSION['login_sukses']);
-unset($_SESSION['tampilkan_loader']);
+$flashError  = $_SESSION['flash_error'] ?? '';
+unset($_SESSION['login_sukses'], $_SESSION['flash_error'], $_SESSION['tampilkan_loader']);
 
 // Pengaturan menu aktif
 $activeMenu = 'dashboard';
-
-$extraCss = BASE_URL . '/assets/css/admin/dashboard.css';
 $extraJs  = BASE_URL . '/assets/js/lihat-semua.js';
 
 // Fungsi hitung jumlah data dari query
@@ -601,7 +599,8 @@ $baseUrl   = defined('BASE_URL') ? rtrim((string) BASE_URL, '/') : '';
 <!-- Flash data -->
 <div
     id="dashboardFlash"
-    data-login-sukses="<?php echo htmlspecialchars($loginSukses, ENT_QUOTES, 'UTF-8'); ?>"></div>
+    data-login-sukses="<?php echo htmlspecialchars($loginSukses, ENT_QUOTES, 'UTF-8'); ?>"
+    data-flash-error="<?php echo htmlspecialchars($flashError, ENT_QUOTES, 'UTF-8'); ?>"></div>
 
 <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
 

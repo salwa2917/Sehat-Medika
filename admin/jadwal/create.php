@@ -10,10 +10,11 @@ if (session_status() === PHP_SESSION_NONE) {
 }
 
 $activeMenu = 'jadwal';
-
 $daftarHari = ['Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu', 'Minggu'];
+$jamOperasionalMulai = '08:00';
+$jamOperasionalSelesai = '16:00';
 
-// AMBIL DAFTAR DOKTER
+// daftar dokter
 $dokterList = [];
 $queryDokter = mysqli_query(
     $conn,
@@ -31,12 +32,12 @@ if ($queryDokter) {
 $error = '';
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
-    $dokter_id = filter_input(INPUT_POST, 'dokter_id', FILTER_VALIDATE_INT);
-    $hari = trim($_POST['hari'] ?? '');
-    $jam_mulai = trim($_POST['jam_mulai'] ?? '');
-    $jam_selesai = trim($_POST['jam_selesai'] ?? '');
-    $kuota = filter_input(INPUT_POST, 'kuota', FILTER_VALIDATE_INT);
-    $status = $_POST['status'] ?? 'tersedia';
+    $dokter_id   = filter_input(INPUT_POST, 'dokter_id', FILTER_VALIDATE_INT);
+    $hari        = trim($_POST['hari'] ?? '');
+    $jam_mulai   = substr(trim($_POST['jam_mulai'] ?? ''), 0, 5);
+    $jam_selesai = substr(trim($_POST['jam_selesai'] ?? ''), 0, 5);
+    $kuota       = filter_input(INPUT_POST, 'kuota', FILTER_VALIDATE_INT);
+    $status      = $_POST['status'] ?? 'tersedia';
 
     if (!$dokter_id || $dokter_id < 1) {
         $error = 'Silakan pilih dokter terlebih dahulu.';
@@ -44,6 +45,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $error = 'Hari praktik tidak valid.';
     } elseif ($jam_mulai === '' || $jam_selesai === '') {
         $error = 'Jam mulai dan jam selesai wajib diisi.';
+    } elseif ($jam_mulai < $jamOperasionalMulai || $jam_selesai > $jamOperasionalSelesai) {
+        $error = 'Jam praktik harus berada dalam jam operasional klinik (08:00 - 16:00 WIB).';
     } elseif ($jam_selesai <= $jam_mulai) {
         $error = 'Jam selesai harus lebih besar dari jam mulai.';
     } elseif ($kuota === false || $kuota === null || $kuota < 1) {
@@ -52,7 +55,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $error = 'Pilihan status jadwal tidak sesuai.';
     }
 
-    // CEK DOKTER VALID
+    // cek apakah dokter dengan ID tersebut ada
     if ($error === '') {
         $cekDokter = mysqli_prepare($conn, "SELECT id FROM dokter WHERE id = ?");
         mysqli_stmt_bind_param($cekDokter, "i", $dokter_id);
@@ -63,8 +66,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         mysqli_stmt_close($cekDokter);
     }
 
-    // CEK BENTROK JADWAL PADA DOKTER & HARI YANG SAMA
+    // cek jadwal dokter bentrok dengan jadwal dokter lain pada hari dan waktu yang sama
     if ($error === '') {
+        $jamMulaiDb   = $jam_mulai . ':00';
+        $jamSelesaiDb = $jam_selesai . ':00';
+
         $cekBentrok = mysqli_prepare(
             $conn,
             "SELECT id FROM jadwal_dokter
@@ -73,7 +79,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                AND jam_mulai < ?
                AND jam_selesai > ?"
         );
-        mysqli_stmt_bind_param($cekBentrok, "isss", $dokter_id, $hari, $jam_selesai, $jam_mulai);
+        mysqli_stmt_bind_param($cekBentrok, "isss", $dokter_id, $hari, $jamSelesaiDb, $jamMulaiDb);
         mysqli_stmt_execute($cekBentrok);
         if (mysqli_stmt_get_result($cekBentrok)->num_rows > 0) {
             $error = 'Jadwal bentrok dengan jadwal dokter lain pada hari dan rentang waktu yang sama.';
@@ -82,6 +88,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     }
 
     if ($error === '') {
+        $jamMulaiDb   = $jam_mulai . ':00';
+        $jamSelesaiDb = $jam_selesai . ':00';
+
         $stmt = mysqli_prepare(
             $conn,
             "INSERT INTO jadwal_dokter (dokter_id, hari, jam_mulai, jam_selesai, kuota, status)
@@ -92,8 +101,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             "isssis",
             $dokter_id,
             $hari,
-            $jam_mulai,
-            $jam_selesai,
+            $jamMulaiDb,
+            $jamSelesaiDb,
             $kuota,
             $status
         );
@@ -130,11 +139,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 <div class="sidebar-overlay" id="overlay"></div>
 
 <main class="main-content">
-
     <?php require_once __DIR__ . '/../../layouts/navbar.php'; ?>
 
     <section class="page-content">
-
         <div class="page-heading fade-up">
             <div>
                 <a href="index.php" class="btn-outline-custom d-inline-flex mb-2">
@@ -144,19 +151,17 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
                 <span class="heading-label d-block">MANAJEMEN DATA</span>
                 <h2>Tambah Jadwal Dokter</h2>
-                <p>Atur hari, jam praktik, kuota pasien, dan status ketersediaan dokter.</p>
+                <p>Atur hari, jam praktik (08:00 – 16:00 WIB), kuota pasien, dan status ketersediaan dokter.</p>
             </div>
         </div>
 
         <div class="form-card fade-up">
             <form method="POST">
-
                 <div class="form-section">
                     <div class="form-section-title">
                         <i class="bi bi-calendar-week"></i>
                         <h6>Informasi Jadwal Praktik</h6>
                     </div>
-
                     <div class="row g-3">
                         <div class="col-md-6">
                             <label class="form-label">Dokter</label>
@@ -165,8 +170,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                                 <?php foreach ($dokterList as $dok): ?>
                                     <option
                                         value="<?= (int) $dok['id']; ?>"
-                                        <?= ((int) ($_POST['dokter_id'] ?? 0) === (int) $dok['id']) ? 'selected' : ''; ?>
-                                    >
+                                        <?= ((int) ($_POST['dokter_id'] ?? 0) === (int) $dok['id']) ? 'selected' : ''; ?>>
                                         <?= htmlspecialchars($dok['nama_dokter']); ?>
                                         <?= !empty($dok['nama_spesialisasi']) ? ' (' . htmlspecialchars($dok['nama_spesialisasi']) . ')' : ''; ?>
                                     </option>
@@ -181,8 +185,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                                 <?php foreach ($daftarHari as $h): ?>
                                     <option
                                         value="<?= htmlspecialchars($h); ?>"
-                                        <?= (($_POST['hari'] ?? '') === $h) ? 'selected' : ''; ?>
-                                    >
+                                        <?= (($_POST['hari'] ?? '') === $h) ? 'selected' : ''; ?>>
                                         <?= htmlspecialchars($h); ?>
                                     </option>
                                 <?php endforeach; ?>
@@ -195,9 +198,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                                 type="time"
                                 name="jam_mulai"
                                 class="form-control"
-                                value="<?= htmlspecialchars($_POST['jam_mulai'] ?? ''); ?>"
-                                required
-                            >
+                                min="08:00"
+                                max="16:00"
+                                value="<?= htmlspecialchars(substr((string) ($_POST['jam_mulai'] ?? '08:00'), 0, 5)); ?>"
+                                required>
+                            <small class="form-text text-muted">Jam operasional klinik: 08:00 – 16:00 WIB.</small>
                         </div>
 
                         <div class="col-md-6">
@@ -206,9 +211,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                                 type="time"
                                 name="jam_selesai"
                                 class="form-control"
-                                value="<?= htmlspecialchars($_POST['jam_selesai'] ?? ''); ?>"
-                                required
-                            >
+                                min="08:00"
+                                max="16:00"
+                                value="<?= htmlspecialchars(substr((string) ($_POST['jam_selesai'] ?? ''), 0, 5)); ?>"
+                                required>
+                            <small class="form-text text-muted">Maksimal pukul 16:00 WIB.</small>
                         </div>
 
                         <div class="col-md-6">
@@ -219,8 +226,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                                 class="form-control"
                                 min="1"
                                 value="<?= htmlspecialchars($_POST['kuota'] ?? '20'); ?>"
-                                required
-                            >
+                                required>
                         </div>
 
                         <div class="col-md-6">
@@ -241,12 +247,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                         Simpan Jadwal
                     </button>
                 </div>
-
             </form>
         </div>
-
     </section>
-
 </main>
 
 <?php require_once __DIR__ . '/../../layouts/footer.php'; ?>

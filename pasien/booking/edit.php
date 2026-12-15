@@ -237,7 +237,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                         'text'  => 'Perubahan jadwal dan keluhan booking Anda berhasil disimpan.',
                         'icon'  => 'success',
                     ];
-                    header("Location: show.php?id=" . $bookingId);
+                    header("Location: index.php");
                     exit;
                 } else {
                     $error = 'Gagal memperbarui booking: ' . mysqli_stmt_error($stmtUpdate);

@@ -134,6 +134,20 @@ $kodeAntrean = function_exists('formatKodeAntrean')
     )
     : 'A-' . str_pad((string) $data['id'], 2, '0', STR_PAD_LEFT);
 
+$tanggalFormatted = !empty($data['tanggal_kunjungan'])
+    ? date('d-m-Y', strtotime((string) $data['tanggal_kunjungan']))
+    : '-';
+
+$jamFormatted = !empty($data['jam_kunjungan'])
+    ? date('H:i', strtotime((string) $data['jam_kunjungan'])) . ' WIB'
+    : '-';
+
+$hariPraktik = !empty($data['hari']) ? (string) $data['hari'] : '-';
+
+$jamPraktik = (!empty($data['jam_mulai']) && !empty($data['jam_selesai']))
+    ? substr((string) $data['jam_mulai'], 0, 5) . ' - ' . substr((string) $data['jam_selesai'], 0, 5) . ' WIB'
+    : '-';
+
 ?>
 
 <?php require_once __DIR__ . '/../../layouts/header.php'; ?>
@@ -155,17 +169,19 @@ $kodeAntrean = function_exists('formatKodeAntrean')
                 </a>
                 <span class="heading-label d-block">DETAIL BOOKING DOKTER</span>
                 <h2>Booking #<?= (int) $data['id']; ?></h2>
-                <p>Informasi lengkap pengajuan janji temu, jadwal praktik, dan nomor antrean Anda.</p>
+                <p>Rincian jadwal kunjungan, nomor antrean, dan keluhan pasien.</p>
             </div>
 
-            <div class="d-flex gap-2 align-items-center flex-wrap">
-                <span class="status <?= htmlspecialchars($statusClass); ?>">
-                    <?= htmlspecialchars($statusLabel); ?>
-                </span>                
-            </div>
         </div>
 
         <div class="content-card fade-up">
+            <div class="content-card-header mb-4">
+                <div>
+                    <h5>Informasi Booking</h5>
+                    <p>Data tercatat sesuai pengajuan janji temu Anda.</p>
+                </div>
+            </div>
+
             <div class="row g-3">
                 <div class="col-md-6">
                     <div class="detail-item">
@@ -180,7 +196,11 @@ $kodeAntrean = function_exists('formatKodeAntrean')
                 <div class="col-md-6">
                     <div class="detail-item">
                         <label>Status Kunjungan</label>
-                        <strong><?= htmlspecialchars($statusLabel); ?></strong>
+                        <div>
+                            <span class="status <?= htmlspecialchars($statusClass); ?>">
+                                <?= htmlspecialchars($statusLabel); ?>
+                            </span>
+                        </div>
                     </div>
                 </div>
 
@@ -200,26 +220,29 @@ $kodeAntrean = function_exists('formatKodeAntrean')
 
                 <div class="col-md-6">
                     <div class="detail-item">
-                        <label>Tanggal &amp; Jam Kunjungan</label>
-                        <strong>
-                            <?= htmlspecialchars(date('d-m-Y', strtotime((string) $data['tanggal_kunjungan']))); ?>
-                            &bull;
-                            <?= htmlspecialchars(date('H:i', strtotime((string) $data['jam_kunjungan']))); ?> WIB
-                        </strong>
+                        <label>Hari Praktik</label>
+                        <strong><?= htmlspecialchars($hariPraktik); ?></strong>
                     </div>
                 </div>
 
                 <div class="col-md-6">
                     <div class="detail-item">
-                        <label>Jadwal Praktik Terdaftar</label>
-                        <strong>
-                            <?php if (!empty($data['hari'])): ?>
-                                <?= htmlspecialchars($data['hari']); ?>
-                                (<?= htmlspecialchars(substr((string) $data['jam_mulai'], 0, 5)); ?> - <?= htmlspecialchars(substr((string) $data['jam_selesai'], 0, 5)); ?> WIB)
-                            <?php else: ?>
-                                -
-                            <?php endif; ?>
-                        </strong>
+                        <label>Jam Praktik Dokter</label>
+                        <strong><?= htmlspecialchars($jamPraktik); ?></strong>
+                    </div>
+                </div>
+
+                <div class="col-md-6">
+                    <div class="detail-item">
+                        <label>Tanggal Kunjungan</label>
+                        <strong><?= htmlspecialchars($tanggalFormatted); ?></strong>
+                    </div>
+                </div>
+
+                <div class="col-md-6">
+                    <div class="detail-item">
+                        <label>Jam Kunjungan</label>
+                        <strong><?= htmlspecialchars($jamFormatted); ?></strong>
                     </div>
                 </div>
 

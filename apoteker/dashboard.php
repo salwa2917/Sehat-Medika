@@ -17,12 +17,15 @@ $activeMenu = 'dashboard';
 $namaApoteker = trim((string) ($_SESSION['nama'] ?? 'Apoteker'));
 $userId = (int) ($_SESSION['user_id'] ?? 0);
 
-// FLASH MESSAGE SWEETALERT (LOGIN SUKSES / AKSI LAIN)
+// FLASH MESSAGE SWEETALERT (LOGIN SUKSES / AKSES DITOLAK / AKSI LAIN)
 $pesanSuksesLogin = '';
 if (!empty($_SESSION['login_sukses'])) {
     $pesanSuksesLogin = (string) $_SESSION['login_sukses'];
     unset($_SESSION['login_sukses']);
 }
+
+$flashError = (string) ($_SESSION['flash_error'] ?? '');
+unset($_SESSION['flash_error']);
 
 $swalData = null;
 if (!empty($_SESSION['swal']) && is_array($_SESSION['swal'])) {
@@ -489,6 +492,7 @@ $petaKodeSpesialisasi = function_exists('bangunPetaKodeSpesialisasi')
 <div
     id="dashboardFlash"
     data-login-sukses="<?= htmlspecialchars($pesanSuksesLogin, ENT_QUOTES, 'UTF-8'); ?>"
+    data-flash-error="<?= htmlspecialchars($flashError, ENT_QUOTES, 'UTF-8'); ?>"
     data-swal='<?= htmlspecialchars(json_encode($swalData, JSON_UNESCAPED_UNICODE), ENT_QUOTES, 'UTF-8'); ?>'
 ></div>
 

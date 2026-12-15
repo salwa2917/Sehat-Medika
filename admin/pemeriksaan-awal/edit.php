@@ -39,6 +39,7 @@ $sql = "
         jt.tanggal_kunjungan,
         jt.jam_kunjungan,
         jt.keluhan,
+        jt.status AS status_janji,
         p.id AS pasien_id,
         p.NIK,
         u.nama AS nama_pasien,
@@ -79,6 +80,17 @@ if (!$data) {
         'icon'  => 'error',
     ];
     header("Location: index.php");
+    exit;
+}
+
+$statusJanjiSaatIni = strtolower(trim((string) ($data['status_janji'] ?? '')));
+if (in_array($statusJanjiSaatIni, ['tidak_hadir', 'dibatalkan', 'ditolak', 'selesai'], true)) {
+    $_SESSION['swal'] = [
+        'title' => 'Tidak Dapat Diedit',
+        'text'  => 'Data pemeriksaan awal tidak dapat diubah karena status janji temu sudah ' . str_replace('_', ' ', $statusJanjiSaatIni) . '.',
+        'icon'  => 'warning',
+    ];
+    header("Location: show.php?id=" . (int) $data['janji_temu_id']);
     exit;
 }
 

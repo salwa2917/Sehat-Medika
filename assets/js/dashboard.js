@@ -1,10 +1,9 @@
 document.addEventListener('DOMContentLoaded', function () {
-    // ========================================
-    // 1. NOTIFIKASI SWEETALERT (LOGIN / FLASH)
-    // ========================================
+    // nontifikasi login sukses atau error
     const flashEl = document.getElementById('dashboardFlash');
     if (flashEl && typeof Swal !== 'undefined') {
         const loginSukses = flashEl.dataset.loginSukses || '';
+        const flashError = flashEl.dataset.flashError || '';
         const swalRaw = flashEl.dataset.swal || '';
 
         if (loginSukses !== '') {
@@ -13,8 +12,15 @@ document.addEventListener('DOMContentLoaded', function () {
                 text: loginSukses,
                 icon: 'success',
                 confirmButtonColor: '#1769AA',
-                timer: 1800,
-                showConfirmButton: false
+                confirmButtonText: 'OK',
+            });
+        } else if (flashError !== '') {
+            Swal.fire({
+                title: 'Akses Ditolak',
+                text: flashError,
+                icon: 'warning',
+                confirmButtonColor: '#1769AA',
+                confirmButtonText: 'OK'
             });
         } else if (swalRaw !== '') {
             try {
@@ -34,9 +40,7 @@ document.addEventListener('DOMContentLoaded', function () {
         }
     }
 
-    // ========================================
-    // 3. SIDEBAR RESPONSIVE & PROFIL MOBILE
-    // ========================================
+    // sidebar responsif
     const sidebar = document.getElementById('sidebar');
     const overlay = document.getElementById('overlay');
 
@@ -118,9 +122,7 @@ document.addEventListener('DOMContentLoaded', function () {
         });
     }
 
-    // ========================================
-    // 4. ANIMASI ANGKA STATISTIK
-    // ========================================
+    // animasi angka statistik
     document.querySelectorAll('.stat-number').forEach(function (element) {
         const rawTarget = element.dataset.target ?? element.textContent;
         const target = parseInt(
@@ -149,9 +151,7 @@ document.addEventListener('DOMContentLoaded', function () {
         requestAnimationFrame(animateNumber);
     });
 
-    // ========================================
-    // 5. EFEK 3D KARTU STATISTIK
-    // ========================================
+    // efek hover kartu statistik
     document.querySelectorAll('.stat-card').forEach(function (card) {
         card.addEventListener('mousemove', function (event) {
             if (window.innerWidth <= 768) return;
@@ -173,9 +173,7 @@ document.addEventListener('DOMContentLoaded', function () {
         });
     });
 
-    // ========================================
-    // 6. GRAFIK JANJI TEMU BULANAN
-    // ========================================
+    //  grafik janji temu bulanan
     const chartCtor = window['Chart'];
     const appointmentCtx = document.getElementById('appointmentChart');
 
@@ -238,9 +236,7 @@ document.addEventListener('DOMContentLoaded', function () {
         });
     }
 
-    // ========================================
-    // 7. GRAFIK STATUS JANJI TEMU
-    // ========================================
+    // grafik status janji temu
     const statusCtx = document.getElementById('statusChart');
 
     if (statusCtx && typeof chartCtor === 'function') {

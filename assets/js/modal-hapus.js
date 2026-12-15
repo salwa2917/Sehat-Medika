@@ -73,6 +73,14 @@ document.addEventListener('DOMContentLoaded', function () {
             ]
         },
         {
+            modalId: 'modalBatalBookingPasien',
+            fields: [
+                { targetId: 'batalIdBooking', attr: 'data-id', mode: 'value', fallback: '' },
+                { targetId: 'batalInfoBooking', attr: 'data-info', mode: 'text', fallback: '-' },
+                { targetId: 'batalJadwalBooking', attr: 'data-jadwal', mode: 'text', fallback: '-' }
+            ]
+        },
+        {
             modalId: 'modalHapusBookingPasien',
             fields: [
                 { targetId: 'hapusIdBooking', attr: 'data-id', mode: 'value', fallback: '' },

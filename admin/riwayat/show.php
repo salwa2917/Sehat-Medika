@@ -10,7 +10,6 @@ if (session_status() === PHP_SESSION_NONE) {
 }
 
 $activeMenu = 'riwayat-kunjungan';
-$extraCss   = BASE_URL . '/assets/css/admin/janji-temu.css';
 $baseUrl    = defined('BASE_URL') ? rtrim((string) BASE_URL, '/') : '';
 
 $id = filter_input(INPUT_GET, 'id', FILTER_VALIDATE_INT);

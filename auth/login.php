@@ -78,7 +78,7 @@ if (isset($_POST['login'])) {
                             $_SESSION['dokter_id'] = $dokterId;
                         }
 
-                        $_SESSION['login_sukses'] = 'Selamat datang kembali, ' . $user['nama'] . '!';
+                        $_SESSION['login_sukses'] = 'Selamat datang kembali di Sehat Medika ' . $user['nama'] . '!';
                         $_SESSION['tampilkan_loader'] = true;
 
                         mysqli_free_result($hasil);

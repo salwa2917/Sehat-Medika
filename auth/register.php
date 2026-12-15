@@ -21,6 +21,14 @@ if (isset($_POST['register'])) {
     $password = $_POST['password'] ?? '';
     $konfirmasi = $_POST['konfirmasi_password'] ?? '';
 
+    $no_hp_bersih = preg_replace('/[\s\-\+]/', '', $no_hp);
+    $no_hp_alternatif = $no_hp_bersih;
+    if (strpos($no_hp_bersih, '62') === 0) {
+        $no_hp_alternatif = '0' . substr($no_hp_bersih, 2);
+    } elseif (strpos($no_hp_bersih, '0') === 0) {
+        $no_hp_alternatif = '62' . substr($no_hp_bersih, 1);
+    }
+
     if (
         $nama === '' ||
         $nik === '' ||
@@ -59,69 +67,107 @@ if (isset($_POST['register'])) {
 
              UNION
 
-             SELECT user_id
+             SELECT user_id AS id
              FROM pasien
-             WHERE nik = ?"
+             WHERE nik = ?
+                OR REPLACE(REPLACE(REPLACE(no_hp, ' ', ''), '-', ''), '+', '') IN (?, ?)
+
+             UNION
+
+             SELECT id
+             FROM dokter
+             WHERE REPLACE(REPLACE(REPLACE(no_hp, ' ', ''), '-', ''), '+', '') IN (?, ?)"
         );
 
-        mysqli_stmt_bind_param($cek, "ss", $email, $nik);
-        mysqli_stmt_execute($cek);
-        $hasil = mysqli_stmt_get_result($cek);
-
-        if (mysqli_num_rows($hasil) > 0) {
-            $error = 'Email atau NIK sudah terdaftar!';
+        if (!$cek) {
+            $error = 'Terjadi kesalahan saat memeriksa data pendaftaran.';
         } else {
-            $password_hash = password_hash($password, PASSWORD_DEFAULT);
+            mysqli_stmt_bind_param(
+                $cek,
+                "ssssss",
+                $email,
+                $nik,
+                $no_hp_bersih,
+                $no_hp_alternatif,
+                $no_hp_bersih,
+                $no_hp_alternatif
+            );
+            mysqli_stmt_execute($cek);
+            $hasil = mysqli_stmt_get_result($cek);
 
-            mysqli_begin_transaction($conn);
+            if ($hasil && mysqli_num_rows($hasil) > 0) {
+                $error = 'Email, NIK, atau Nomor HP sudah terdaftar!';
+            } else {
+                $password_hash = password_hash($password, PASSWORD_DEFAULT);
 
-            try {
-                $query_user = mysqli_prepare(
-                    $conn,
-                    "INSERT INTO users (nama, email, password, role)
-                     VALUES (?, ?, ?, 'pasien')"
-                );
+                mysqli_begin_transaction($conn);
 
-                mysqli_stmt_bind_param($query_user, "sss", $nama, $email, $password_hash);
+                try {
+                    $query_user = mysqli_prepare(
+                        $conn,
+                        "INSERT INTO users (nama, email, password, role)
+                         VALUES (?, ?, ?, 'pasien')"
+                    );
 
-                if (!mysqli_stmt_execute($query_user)) {
-                    throw new Exception('Gagal menyimpan akun.');
+                    if (!$query_user) {
+                        throw new Exception('Gagal menyiapkan query akun.');
+                    }
+
+                    mysqli_stmt_bind_param($query_user, "sss", $nama, $email, $password_hash);
+
+                    if (!mysqli_stmt_execute($query_user)) {
+                        throw new Exception('Gagal menyimpan akun.');
+                    }
+
+                    $user_id = mysqli_insert_id($conn);
+                    mysqli_stmt_close($query_user);
+
+                    $query_pasien = mysqli_prepare(
+                        $conn,
+                        "INSERT INTO pasien (user_id, nik, no_hp, jenis_kelamin, tanggal_lahir, alamat)
+                         VALUES (?, ?, ?, ?, ?, ?)"
+                    );
+
+                    if (!$query_pasien) {
+                        throw new Exception('Gagal menyiapkan query pasien.');
+                    }
+
+                    mysqli_stmt_bind_param(
+                        $query_pasien,
+                        "isssss",
+                        $user_id,
+                        $nik,
+                        $no_hp_bersih,
+                        $jenis_kelamin,
+                        $tanggal_lahir,
+                        $alamat
+                    );
+
+                    if (!mysqli_stmt_execute($query_pasien)) {
+                        throw new Exception('Gagal menyimpan data pasien.');
+                    }
+
+                    mysqli_stmt_close($query_pasien);
+                    mysqli_commit($conn);
+
+                    if ($hasil) {
+                        mysqli_free_result($hasil);
+                    }
+                    mysqli_stmt_close($cek);
+
+                    header('Location: ' . $baseUrl . '/auth/login.php?daftar=berhasil');
+                    exit;
+                } catch (Exception $e) {
+                    mysqli_rollback($conn);
+                    $error = 'Pendaftaran gagal. Silakan periksa kembali data kamu.';
                 }
-
-                $user_id = mysqli_insert_id($conn);
-
-                $query_pasien = mysqli_prepare(
-                    $conn,
-                    "INSERT INTO pasien (user_id, nik, no_hp, jenis_kelamin, tanggal_lahir, alamat)
-                     VALUES (?, ?, ?, ?, ?, ?)"
-                );
-
-                mysqli_stmt_bind_param(
-                    $query_pasien,
-                    "isssss",
-                    $user_id,
-                    $nik,
-                    $no_hp,
-                    $jenis_kelamin,
-                    $tanggal_lahir,
-                    $alamat
-                );
-
-                if (!mysqli_stmt_execute($query_pasien)) {
-                    throw new Exception('Gagal menyimpan data pasien.');
-                }
-
-                mysqli_commit($conn);
-
-                header('Location: ' . $baseUrl . '/auth/login.php?daftar=berhasil');
-                exit;
-            } catch (Exception $e) {
-                mysqli_rollback($conn);
-                $error = 'Pendaftaran gagal. Silakan periksa kembali data kamu.';
             }
-        }
 
-        mysqli_stmt_close($cek);
+            if ($hasil) {
+                mysqli_free_result($hasil);
+            }
+            mysqli_stmt_close($cek);
+        }
     }
 }
 
