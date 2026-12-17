@@ -284,9 +284,9 @@ require_once __DIR__ . '/../layouts/sidebar.php';
             </div>
         </div>
 
-        <!-- JADWAL TERDEKAT & AKSI CEPAT -->
+        <!-- JADWAL KUNJUNGAN TERDEKAT -->
         <div class="row g-3 g-lg-4 mb-4">
-            <div class="col-lg-8 fade-up">
+            <div class="col-12 fade-up">
                 <div class="content-card h-100">
                     <div class="card-heading">
                         <div>
@@ -347,39 +347,6 @@ require_once __DIR__ . '/../layouts/sidebar.php';
                             </a>
                         </div>
                     <?php endif; ?>
-                </div>
-            </div>
-
-            <div class="col-lg-4 fade-up">
-                <div class="content-card h-100">
-                    <div class="card-heading">
-                        <div>
-                            <h5>Akses Cepat</h5>
-                            <span>Pintasan menu utama pasien</span>
-                        </div>
-                    </div>
-
-                    <div class="d-grid gap-2">
-                        <a href="<?= htmlspecialchars($baseUrl, ENT_QUOTES, 'UTF-8'); ?>/pasien/booking/create.php" class="btn-outline-custom justify-content-between">
-                            <span><i class="bi bi-calendar-plus me-2"></i>Booking Dokter</span>
-                            <i class="bi bi-chevron-right"></i>
-                        </a>
-
-                        <a href="<?= htmlspecialchars($baseUrl, ENT_QUOTES, 'UTF-8'); ?>/pasien/jadwal-dokter.php" class="btn-outline-custom justify-content-between">
-                            <span><i class="bi bi-calendar-week me-2"></i>Jadwal Dokter</span>
-                            <i class="bi bi-chevron-right"></i>
-                        </a>
-
-                        <a href="<?= htmlspecialchars($baseUrl, ENT_QUOTES, 'UTF-8'); ?>/pasien/booking/index.php" class="btn-outline-custom justify-content-between">
-                            <span><i class="bi bi-calendar-check me-2"></i>Daftar Booking Aktif</span>
-                            <i class="bi bi-chevron-right"></i>
-                        </a>
-
-                        <a href="<?= htmlspecialchars($baseUrl, ENT_QUOTES, 'UTF-8'); ?>/pasien/riwayat-pemeriksaan.php" class="btn-outline-custom justify-content-between">
-                            <span><i class="bi bi-clipboard2-pulse me-2"></i>Riwayat Pemeriksaan</span>
-                            <i class="bi bi-chevron-right"></i>
-                        </a>
-                    </div>
                 </div>
             </div>
         </div>
