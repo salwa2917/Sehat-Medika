@@ -2,20 +2,55 @@
 require_once __DIR__ . '/../config/app.php';
 require_once __DIR__ . '/../config/auth.php';
 
-$conn = $GLOBALS['conn'];
-wajibRole('pasien');
-
 if (session_status() === PHP_SESSION_NONE) {
     session_start();
 }
 
+wajibRole('pasien');
+
+$conn       = $GLOBALS['conn'];
+$pageTitle  = 'Jadwal Dokter';
+$breadcrumb = 'Lihat hari praktik, jam pelayanan, kuota, dan ketersediaan jadwal dokter.';
 $activeMenu = 'jadwal';
-$userId = (int) ($_SESSION['user_id'] ?? 0);
+$userId     = (int) ($_SESSION['user_id'] ?? 0);
+
+// Ambil pasien_id & daftar dokter yang masih punya booking aktif oleh pasien login
+$pasienId           = 0;
+$dokterDibookingIds = [];
+if ($userId > 0) {
+    $stmtPasien = mysqli_prepare($conn, "SELECT id FROM pasien WHERE user_id = ? LIMIT 1");
+    if ($stmtPasien) {
+        mysqli_stmt_bind_param($stmtPasien, "i", $userId);
+        mysqli_stmt_execute($stmtPasien);
+        $dataPasien = mysqli_fetch_assoc(mysqli_stmt_get_result($stmtPasien));
+        $pasienId   = (int) ($dataPasien['id'] ?? 0);
+        mysqli_stmt_close($stmtPasien);
+    }
+
+    if ($pasienId > 0) {
+        $stmtBooked = mysqli_prepare(
+            $conn,
+            "SELECT DISTINCT dokter_id
+             FROM janji_temu
+             WHERE pasien_id = ?
+               AND status NOT IN ('selesai', 'dibatalkan', 'ditolak', 'tidak_hadir')"
+        );
+        if ($stmtBooked) {
+            mysqli_stmt_bind_param($stmtBooked, "i", $pasienId);
+            mysqli_stmt_execute($stmtBooked);
+            $resBooked = mysqli_stmt_get_result($stmtBooked);
+            while ($resBooked && ($rBooked = mysqli_fetch_assoc($resBooked))) {
+                $dokterDibookingIds[] = (int) $rBooked['dokter_id'];
+            }
+            mysqli_stmt_close($stmtBooked);
+        }
+    }
+}
 
 $daftarHari = ['Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu', 'Minggu'];
 
-$search = trim($_GET['search'] ?? '');
-$hariFilter = trim($_GET['hari'] ?? '');
+$search       = trim($_GET['search'] ?? '');
+$hariFilter   = trim($_GET['hari'] ?? '');
 $statusFilter = trim($_GET['status'] ?? '');
 
 if (!in_array($hariFilter, $daftarHari, true)) {
@@ -25,28 +60,30 @@ if (!in_array($statusFilter, ['tersedia', 'tidak_tersedia'], true)) {
     $statusFilter = '';
 }
 
-$where = [];
+$isFiltered = ($search !== '' || $hariFilter !== '' || $statusFilter !== '');
+
+$where  = [];
 $params = [];
-$types = '';
+$types  = '';
 
 if ($search !== '') {
-    $where[] = "(d.nama_dokter LIKE ? OR s.nama_spesialisasi LIKE ?)";
-    $like = '%' . $search . '%';
+    $where[]  = "(d.nama_dokter LIKE ? OR s.nama_spesialisasi LIKE ?)";
+    $like     = '%' . $search . '%';
     $params[] = $like;
     $params[] = $like;
-    $types .= 'ss';
+    $types   .= 'ss';
 }
 
 if ($hariFilter !== '') {
-    $where[] = "jd.hari = ?";
+    $where[]  = "jd.hari = ?";
     $params[] = $hariFilter;
-    $types .= 's';
+    $types   .= 's';
 }
 
 if ($statusFilter !== '') {
-    $where[] = "jd.status = ?";
+    $where[]  = "jd.status = ?";
     $params[] = $statusFilter;
-    $types .= 's';
+    $types   .= 's';
 }
 
 $sql = "
@@ -59,7 +96,6 @@ $sql = "
         jd.kuota,
         jd.status,
         d.nama_dokter,
-        d.spesialisasi_id,
         s.nama_spesialisasi
     FROM jadwal_dokter jd
     INNER JOIN dokter d ON jd.dokter_id = d.id
@@ -78,11 +114,10 @@ $sql .= "
 ";
 
 $stmt = mysqli_prepare($conn, $sql);
-if ($stmt && $types !== '') {
-    mysqli_stmt_bind_param($stmt, $types, ...$params);
-    mysqli_stmt_execute($stmt);
-    $result = mysqli_stmt_get_result($stmt);
-} elseif ($stmt) {
+if ($stmt) {
+    if ($types !== '') {
+        mysqli_stmt_bind_param($stmt, $types, ...$params);
+    }
     mysqli_stmt_execute($stmt);
     $result = mysqli_stmt_get_result($stmt);
 } else {
@@ -91,16 +126,18 @@ if ($stmt && $types !== '') {
 
 $jumlahTampil = $result ? mysqli_num_rows($result) : 0;
 
-$totalJadwal = 0;
-$qTotal = mysqli_query($conn, "SELECT COUNT(*) AS total FROM jadwal_dokter");
-if ($qTotal) {
-    $totalJadwal = (int) (mysqli_fetch_assoc($qTotal)['total'] ?? 0);
-}
-
+$totalJadwal   = 0;
 $totalTersedia = 0;
-$qTersedia = mysqli_query($conn, "SELECT COUNT(*) AS total FROM jadwal_dokter WHERE status = 'tersedia'");
-if ($qTersedia) {
-    $totalTersedia = (int) (mysqli_fetch_assoc($qTersedia)['total'] ?? 0);
+$qStatJd = mysqli_query(
+    $conn,
+    "SELECT
+        COUNT(*) AS total_jadwal,
+        SUM(CASE WHEN status = 'tersedia' THEN 1 ELSE 0 END) AS total_tersedia
+     FROM jadwal_dokter"
+);
+if ($qStatJd && ($rowStatJd = mysqli_fetch_assoc($qStatJd))) {
+    $totalJadwal   = (int) ($rowStatJd['total_jadwal'] ?? 0);
+    $totalTersedia = (int) ($rowStatJd['total_tersedia'] ?? 0);
 }
 
 $totalDokter = 0;
@@ -109,7 +146,7 @@ if ($qDokter) {
     $totalDokter = (int) (mysqli_fetch_assoc($qDokter)['total'] ?? 0);
 }
 
-$baseUrl = rtrim((string) BASE_URL, '/');
+$baseUrl          = rtrim((string) BASE_URL, '/');
 $bookingCreateUrl = $baseUrl . '/pasien/booking/create.php';
 ?>
 
@@ -190,7 +227,7 @@ $bookingCreateUrl = $baseUrl . '/pasien/booking/create.php';
                 </span>
             </div>
 
-            <form method="GET" class="mb-4">
+            <form method="GET" action="jadwal-dokter.php" class="mb-4">
                 <div class="row g-3 align-items-end">
                     <div class="col-lg-5">
                         <label class="form-label">Cari Dokter / Spesialisasi</label>
@@ -249,7 +286,7 @@ $bookingCreateUrl = $baseUrl . '/pasien/booking/create.php';
                             <th>Jam Praktik</th>
                             <th>Kuota</th>
                             <th>Status</th>
-                            <th width="15%" class="text-center">Aksi</th>
+                            <th width="16%" class="text-center">Aksi</th>
                         </tr>
                     </thead>
                     <tbody>
@@ -257,15 +294,16 @@ $bookingCreateUrl = $baseUrl . '/pasien/booking/create.php';
                             <?php $no = 1; ?>
                             <?php while ($row = mysqli_fetch_assoc($result)): ?>
                                 <?php
-                                $statusJd = (string) ($row['status'] ?? 'tersedia');
-                                $tersedia = ($statusJd === 'tersedia');
-                                $namaSp = $row['nama_spesialisasi'] ?? 'Umum';
-                                $ikonSp = function_exists('ikonSpesialisasi')
+                                $statusJd       = (string) ($row['status'] ?? 'tersedia');
+                                $tersedia       = ($statusJd === 'tersedia');
+                                $sudahDibooking = in_array((int) $row['dokter_id'], $dokterDibookingIds, true);
+                                $namaSp         = $row['nama_spesialisasi'] ?? 'Umum';
+                                $ikonSp         = function_exists('ikonSpesialisasi')
                                     ? ikonSpesialisasi($namaSp)
                                     : 'bi-hospital';
-                                $jamMulai = substr((string) ($row['jam_mulai'] ?? ''), 0, 5);
-                                $jamSelesai = substr((string) ($row['jam_selesai'] ?? ''), 0, 5);
-                                $linkBooking = $bookingCreateUrl
+                                $jamMulai       = substr((string) ($row['jam_mulai'] ?? ''), 0, 5);
+                                $jamSelesai     = substr((string) ($row['jam_selesai'] ?? ''), 0, 5);
+                                $linkBooking    = $bookingCreateUrl
                                     . '?dokter_id=' . (int) $row['dokter_id']
                                     . '&jadwal_id=' . (int) $row['id']
                                     . '&jam=' . urlencode($jamMulai);
@@ -297,7 +335,12 @@ $bookingCreateUrl = $baseUrl . '/pasien/booking/create.php';
                                         <?php endif; ?>
                                     </td>
                                     <td class="text-center">
-                                        <?php if ($tersedia): ?>
+                                        <?php if ($sudahDibooking): ?>
+                                            <span class="badge bg-light text-secondary border px-2 py-2" style="font-size: 11px;">
+                                                <i class="bi bi-check2-circle me-1"></i>
+                                                Sudah Dibooking
+                                            </span>
+                                        <?php elseif ($tersedia): ?>
                                             <a href="<?= htmlspecialchars($linkBooking); ?>" class="btn-primary-custom py-1 px-3" style="font-size: 12px;">
                                                 <i class="bi bi-calendar-check me-1"></i>
                                                 Booking
@@ -315,8 +358,15 @@ $bookingCreateUrl = $baseUrl . '/pasien/booking/create.php';
                                         <div class="empty-icon">
                                             <i class="bi bi-calendar-x"></i>
                                         </div>
-                                        <h6>Belum Ada Jadwal Dokter</h6>
-                                        <p>Tidak ada jadwal praktik dokter yang sesuai dengan filter saat ini.</p>
+                                        <h6><?= $isFiltered ? 'Jadwal Tidak Ditemukan' : 'Belum Ada Jadwal Dokter'; ?></h6>
+                                        <p>
+                                            <?= $isFiltered
+                                                ? 'Tidak ada jadwal praktik dokter yang sesuai dengan filter saat ini.'
+                                                : 'Data jadwal praktik dokter belum tersedia di sistem.'; ?>
+                                        </p>
+                                        <?php if ($isFiltered): ?>
+                                            <a href="jadwal-dokter.php" class="btn-outline-custom">Reset Filter</a>
+                                        <?php endif; ?>
                                     </div>
                                 </td>
                             </tr>

@@ -2,26 +2,30 @@
 require_once __DIR__ . '/../../config/app.php';
 require_once __DIR__ . '/../../config/auth.php';
 
-$conn = $GLOBALS['conn'];
-wajibRole('pasien');
-
 if (session_status() === PHP_SESSION_NONE) {
     session_start();
 }
+
+wajibRole('pasien');
+
+$conn = $GLOBALS['conn'];
 
 if (empty($_SESSION['csrf_booking_pasien'])) {
     $_SESSION['csrf_booking_pasien'] = bin2hex(random_bytes(32));
 }
 
+$pageTitle  = 'Booking Dokter';
+$breadcrumb = 'Ajukan dan pantau kunjungan aktif Anda ke dokter sebelum pemeriksaan.';
 $activeMenu = 'booking';
 
 $userId = (int) ($_SESSION['user_id'] ?? 0);
 
 // AMBIL PROFIL PASIEN LOGIN
-$pasien = null;
+$pasienId   = 0;
+$namaPasien = (string) ($_SESSION['nama'] ?? 'Pasien');
 $stmtPasien = mysqli_prepare(
     $conn,
-    "SELECT p.id, p.no_hp, u.nama, u.email
+    "SELECT p.id, u.nama
      FROM pasien p
      INNER JOIN users u ON p.user_id = u.id
      WHERE p.user_id = ?
@@ -31,9 +35,12 @@ if ($stmtPasien) {
     mysqli_stmt_bind_param($stmtPasien, "i", $userId);
     mysqli_stmt_execute($stmtPasien);
     $pasien = mysqli_fetch_assoc(mysqli_stmt_get_result($stmtPasien));
+    if ($pasien) {
+        $pasienId   = (int) ($pasien['id'] ?? 0);
+        $namaPasien = (string) ($pasien['nama'] ?? $namaPasien);
+    }
     mysqli_stmt_close($stmtPasien);
 }
-$pasienId = (int) ($pasien['id'] ?? 0);
 
 // Hanya status kunjungan aktif sebelum diperiksa yang tampil di halaman Booking
 $allowedStatus = [
@@ -45,62 +52,77 @@ $allowedStatus = [
 
 $activeStatusesSql = "'menunggu', 'disetujui', 'menunggu_pemeriksaan', 'sedang_diperiksa'";
 
-$search = trim($_GET['search'] ?? '');
-$statusFilter = trim($_GET['status'] ?? '');
+$search        = trim($_GET['search'] ?? '');
+$statusFilter  = trim($_GET['status'] ?? '');
 $tanggalFilter = trim($_GET['tanggal'] ?? '');
 
 if (!in_array($statusFilter, $allowedStatus, true)) {
     $statusFilter = '';
 }
 
-function hitungBookingAktifPasien(mysqli $conn, int $pasienId, string $extraWhere = ''): int
-{
-    if ($pasienId < 1) {
-        return 0;
+if ($tanggalFilter !== '') {
+    $dtFilter = DateTime::createFromFormat('Y-m-d', $tanggalFilter);
+    if (!$dtFilter || $dtFilter->format('Y-m-d') !== $tanggalFilter) {
+        $tanggalFilter = '';
     }
-    $sql = "SELECT COUNT(*) AS total
-            FROM janji_temu
-            WHERE pasien_id = " . (int) $pasienId . "
-              AND status IN ('menunggu', 'disetujui', 'menunggu_pemeriksaan', 'sedang_diperiksa')";
-    if ($extraWhere !== '') {
-        $sql .= " AND " . $extraWhere;
-    }
-    $result = mysqli_query($conn, $sql);
-    if (!$result) {
-        return 0;
-    }
-    $data = mysqli_fetch_assoc($result);
-    return (int) ($data['total'] ?? 0);
 }
 
-$totalBooking = hitungBookingAktifPasien($conn, $pasienId);
-$totalMenunggu = hitungBookingAktifPasien($conn, $pasienId, "status = 'menunggu'");
-$totalDisetujui = hitungBookingAktifPasien($conn, $pasienId, "status = 'disetujui'");
-$totalDiproses = hitungBookingAktifPasien($conn, $pasienId, "status IN ('menunggu_pemeriksaan', 'sedang_diperiksa')");
+$isFiltered = ($search !== '' || $statusFilter !== '' || $tanggalFilter !== '');
 
-$where = ["j.pasien_id = ?", "j.status IN ({$activeStatusesSql})"];
+$totalBooking   = 0;
+$totalMenunggu  = 0;
+$totalDisetujui = 0;
+$totalDiproses  = 0;
+
+if ($pasienId > 0) {
+    $stmtStat = mysqli_prepare(
+        $conn,
+        "SELECT
+            COUNT(*) AS total_aktif,
+            SUM(CASE WHEN status = 'menunggu' THEN 1 ELSE 0 END) AS total_menunggu,
+            SUM(CASE WHEN status = 'disetujui' THEN 1 ELSE 0 END) AS total_disetujui,
+            SUM(CASE WHEN status IN ('menunggu_pemeriksaan', 'sedang_diperiksa') THEN 1 ELSE 0 END) AS total_diproses
+         FROM janji_temu
+         WHERE pasien_id = ?
+           AND status IN ({$activeStatusesSql})"
+    );
+    if ($stmtStat) {
+        mysqli_stmt_bind_param($stmtStat, "i", $pasienId);
+        mysqli_stmt_execute($stmtStat);
+        $rowStat = mysqli_fetch_assoc(mysqli_stmt_get_result($stmtStat));
+        if ($rowStat) {
+            $totalBooking   = (int) ($rowStat['total_aktif'] ?? 0);
+            $totalMenunggu  = (int) ($rowStat['total_menunggu'] ?? 0);
+            $totalDisetujui = (int) ($rowStat['total_disetujui'] ?? 0);
+            $totalDiproses  = (int) ($rowStat['total_diproses'] ?? 0);
+        }
+        mysqli_stmt_close($stmtStat);
+    }
+}
+
+$where  = ["j.pasien_id = ?", "j.status IN ({$activeStatusesSql})"];
 $params = [$pasienId];
-$types = 'i';
+$types  = 'i';
 
 if ($search !== '') {
-    $where[] = "(d.nama_dokter LIKE ? OR s.nama_spesialisasi LIKE ? OR COALESCE(j.keluhan, '') LIKE ?)";
+    $where[]     = "(d.nama_dokter LIKE ? OR s.nama_spesialisasi LIKE ? OR COALESCE(j.keluhan, '') LIKE ?)";
     $searchValue = '%' . $search . '%';
-    $params[] = $searchValue;
-    $params[] = $searchValue;
-    $params[] = $searchValue;
-    $types .= 'sss';
+    $params[]    = $searchValue;
+    $params[]    = $searchValue;
+    $params[]    = $searchValue;
+    $types      .= 'sss';
 }
 
 if ($statusFilter !== '') {
-    $where[] = "j.status = ?";
+    $where[]  = "j.status = ?";
     $params[] = $statusFilter;
-    $types .= 's';
+    $types   .= 's';
 }
 
 if ($tanggalFilter !== '') {
-    $where[] = "j.tanggal_kunjungan = ?";
+    $where[]  = "j.tanggal_kunjungan = ?";
     $params[] = $tanggalFilter;
-    $types .= 's';
+    $types   .= 's';
 }
 
 $sql = "
@@ -110,32 +132,29 @@ $sql = "
         j.jam_kunjungan,
         j.keluhan,
         j.status,
-        j.catatan_admin,
         d.id AS dokter_id,
         d.nama_dokter,
         d.spesialisasi_id,
-        s.nama_spesialisasi,
-        jd.hari,
-        jd.jam_mulai,
-        jd.jam_selesai
+        s.nama_spesialisasi
     FROM janji_temu j
     INNER JOIN dokter d ON j.dokter_id = d.id
     LEFT JOIN spesialisasi s ON d.spesialisasi_id = s.id
-    LEFT JOIN jadwal_dokter jd ON j.jadwal_id = jd.id
     WHERE " . implode(" AND ", $where) . "
     ORDER BY
-        j.tanggal_kunjungan DESC,
-        j.jam_kunjungan DESC,
-        j.id DESC
+        j.tanggal_kunjungan ASC,
+        j.jam_kunjungan ASC,
+        j.id ASC
 ";
 
-$stmt = mysqli_prepare($conn, $sql);
-if ($stmt && $pasienId > 0) {
-    mysqli_stmt_bind_param($stmt, $types, ...$params);
-    mysqli_stmt_execute($stmt);
-    $result = mysqli_stmt_get_result($stmt);
-} else {
-    $result = false;
+$result = false;
+$stmt   = null;
+if ($pasienId > 0) {
+    $stmt = mysqli_prepare($conn, $sql);
+    if ($stmt) {
+        mysqli_stmt_bind_param($stmt, $types, ...$params);
+        mysqli_stmt_execute($stmt);
+        $result = mysqli_stmt_get_result($stmt);
+    }
 }
 
 $jumlahTampil = $result ? mysqli_num_rows($result) : 0;
@@ -247,7 +266,7 @@ $statusLabelMap = [
             <div class="content-card-header">
                 <div>
                     <h5>Daftar Booking Aktif Saya</h5>
-                    <p>Booking dan nomor antrean Anda dalam pemeriksaan.</p>
+                    <p>Diurutkan dari jadwal kunjungan terdekat.</p>
                 </div>
 
                 <span class="data-count">
@@ -255,7 +274,7 @@ $statusLabelMap = [
                 </span>
             </div>
 
-            <form method="GET" class="mb-4">
+            <form method="GET" action="index.php" class="mb-4">
                 <div class="row g-3 align-items-end">
                     <div class="col-lg-5">
                         <label class="form-label">Cari Booking</label>
@@ -323,7 +342,7 @@ $statusLabelMap = [
                             <?php $no = 1; ?>
                             <?php while ($row = mysqli_fetch_assoc($result)): ?>
                                 <?php
-                                $status = $row['status'] ?? 'menunggu';
+                                $status      = $row['status'] ?? 'menunggu';
                                 $statusClass = $statusClassMap[$status] ?? 'status-menunggu';
                                 $statusLabel = $statusLabelMap[$status] ?? ucwords(str_replace('_', ' ', $status));
 
@@ -336,7 +355,7 @@ $statusLabelMap = [
                                     : '-';
 
                                 $namaSp = $row['nama_spesialisasi'] ?? 'Umum';
-                                $spId = !empty($row['spesialisasi_id']) ? (int) $row['spesialisasi_id'] : null;
+                                $spId   = !empty($row['spesialisasi_id']) ? (int) $row['spesialisasi_id'] : null;
                                 $ikonSp = function_exists('ikonSpesialisasi')
                                     ? ikonSpesialisasi($namaSp)
                                     : 'bi-hospital';
@@ -353,12 +372,9 @@ $statusLabelMap = [
                                     )
                                     : 'A-' . str_pad((string) $row['id'], 2, '0', STR_PAD_LEFT);
 
-                                $infoBooking = ($pasien['nama'] ?? 'Pasien') . ' - ' . $row['nama_dokter'];
+                                $infoBooking   = $namaPasien . ' - ' . $row['nama_dokter'];
                                 $jadwalBooking = $tglFormatted . ' (' . $jamFormatted . ' WIB)';
-
-                                $bisaEdit = in_array($status, ['menunggu', 'disetujui'], true);
-                                $bisaBatalkan = in_array($status, ['menunggu', 'disetujui'], true);
-                                $bisaHapusPermanen = in_array($status, ['dibatalkan', 'ditolak'], true);
+                                $bisaUbah      = in_array($status, ['menunggu', 'disetujui'], true);
                                 ?>
                                 <tr>
                                     <td>
@@ -412,7 +428,7 @@ $statusLabelMap = [
                                                 <i class="bi bi-eye"></i>
                                             </a>
 
-                                            <?php if ($bisaEdit): ?>
+                                            <?php if ($bisaUbah): ?>
                                                 <a
                                                     href="edit.php?id=<?= (int) $row['id']; ?>"
                                                     class="action-btn edit-btn"
@@ -420,9 +436,7 @@ $statusLabelMap = [
                                                 >
                                                     <i class="bi bi-pencil-square"></i>
                                                 </a>
-                                            <?php endif; ?>
 
-                                            <?php if ($bisaBatalkan): ?>
                                                 <button
                                                     type="button"
                                                     class="action-btn delete-btn border-0"
@@ -434,21 +448,6 @@ $statusLabelMap = [
                                                     data-jadwal="<?= htmlspecialchars($jadwalBooking, ENT_QUOTES); ?>"
                                                 >
                                                     <i class="bi bi-x-circle"></i>
-                                                </button>
-                                            <?php endif; ?>
-
-                                            <?php if ($bisaHapusPermanen): ?>
-                                                <button
-                                                    type="button"
-                                                    class="action-btn delete-btn border-0"
-                                                    title="Hapus Permanen"
-                                                    data-bs-toggle="modal"
-                                                    data-bs-target="#modalHapusBookingPasien"
-                                                    data-id="<?= (int) $row['id']; ?>"
-                                                    data-info="<?= htmlspecialchars($infoBooking, ENT_QUOTES); ?>"
-                                                    data-jadwal="<?= htmlspecialchars($jadwalBooking, ENT_QUOTES); ?>"
-                                                >
-                                                    <i class="bi bi-trash3"></i>
                                                 </button>
                                             <?php endif; ?>
                                         </div>
@@ -465,14 +464,14 @@ $statusLabelMap = [
 
                                         <h6>Belum Ada Booking Aktif</h6>
                                         <p>
-                                            <?php if ($search !== '' || $statusFilter !== '' || $tanggalFilter !== ''): ?>
+                                            <?php if ($isFiltered): ?>
                                                 Tidak ada data booking aktif yang cocok dengan filter.
                                             <?php else: ?>
                                                 Ajukan jadwal kunjungan Anda ke dokter melalui tombol di bawah ini.
                                             <?php endif; ?>
                                         </p>
 
-                                        <?php if ($search !== '' || $statusFilter !== '' || $tanggalFilter !== ''): ?>
+                                        <?php if ($isFiltered): ?>
                                             <a href="index.php" class="btn-outline-custom">Reset Filter</a>
                                         <?php else: ?>
                                             <a href="create.php" class="btn-primary-custom">
@@ -501,11 +500,58 @@ $statusLabelMap = [
 
 </main>
 
+<!-- MODAL KONFIRMASI BATALKAN BOOKING -->
+<div class="modal fade" id="modalBatalBookingPasien" tabindex="-1" aria-labelledby="modalBatalBookingPasienLabel" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content border-0 shadow-lg" style="border-radius: 20px;">
+            <div class="modal-body p-4 text-center">
+
+                <div class="mx-auto mb-3 d-flex align-items-center justify-content-center"
+                     style="width:68px;height:68px;border-radius:20px;background:#FFF4E5;color:#D97706;font-size:30px;">
+                    <i class="bi bi-x-circle"></i>
+                </div>
+
+                <h5 class="fw-bold mb-1" id="modalBatalBookingPasienLabel">Batalkan Booking</h5>
+                <p class="text-muted small mb-4">
+                    Apakah Anda yakin ingin membatalkan booking berikut?
+                </p>
+
+                <div class="detail-item text-start mb-3">
+                    <label>Pasien &amp; Dokter</label>
+                    <strong id="batalInfoBooking">-</strong>
+
+                    <hr class="my-2">
+
+                    <label>Jadwal Kunjungan</label>
+                    <strong id="batalJadwalBooking">-</strong>
+                </div>
+
+                <div class="alert alert-warning text-start small mb-4">
+                    <i class="bi bi-info-circle me-1"></i>
+                    Status booking akan diubah menjadi <strong>Dibatalkan</strong> dan tetap tercatat di Riwayat Pemeriksaan.
+                </div>
+
+                <form action="hapus.php" method="POST" class="d-flex justify-content-center gap-2">
+                    <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($_SESSION['csrf_booking_pasien']); ?>">
+                    <input type="hidden" name="id" id="batalIdBooking" value="">
+
+                    <button type="button" class="btn-outline-custom" data-bs-dismiss="modal">
+                        Kembali
+                    </button>
+
+                    <button type="submit" class="btn btn-warning rounded-3 px-4 py-2 fw-bold text-dark" style="font-size:12px;">
+                        <i class="bi bi-x-circle me-1"></i> Ya, Batalkan
+                    </button>
+                </form>
+
+            </div>
+        </div>
+    </div>
+</div>
+
 <?php
-if (isset($stmt) && $stmt instanceof mysqli_stmt) {
+if ($stmt instanceof mysqli_stmt) {
     mysqli_stmt_close($stmt);
 }
+require_once __DIR__ . '/../../layouts/footer.php';
 ?>
-
-<?php require_once __DIR__ . '/hapus.php'; ?>
-<?php require_once __DIR__ . '/../../layouts/footer.php'; ?>

@@ -2,6 +2,10 @@
 require_once __DIR__ . '/../config/app.php';
 require_once __DIR__ . '/../config/auth.php';
 
+if (session_status() === PHP_SESSION_NONE) {
+    session_start();
+}
+
 wajibRole('pasien');
 
 $conn    = $GLOBALS['conn'] ?? null;
@@ -25,73 +29,36 @@ $totalSelesai   = 0;
 $jadwalTerdekat = null;
 $daftarJanji    = [];
 
-function ambilKolomTabel(mysqli $conn, string $tabel): array
-{
-    $kolom = [];
-    $res = mysqli_query($conn, "SHOW COLUMNS FROM `{$tabel}`");
-    if ($res) {
-        while ($row = mysqli_fetch_assoc($res)) {
-            if (!empty($row['Field'])) {
-                $kolom[] = $row['Field'];
-            }
-        }
-    }
-    return $kolom;
-}
+$tzWib   = new DateTimeZone('Asia/Jakarta');
+$hariIni = (new DateTimeImmutable('now', $tzWib))->format('Y-m-d');
 
 if ($conn instanceof mysqli && $userId > 0) {
-    $stmtUser = mysqli_prepare($conn, "SELECT nama FROM users WHERE id = ? LIMIT 1");
-    if ($stmtUser) {
-        mysqli_stmt_bind_param($stmtUser, "i", $userId);
-        mysqli_stmt_execute($stmtUser);
-        $resUser = mysqli_stmt_get_result($stmtUser);
-        if ($resUser && ($rowUser = mysqli_fetch_assoc($resUser))) {
-            if (!empty($rowUser['nama'])) {
-                $namaPasien = (string) $rowUser['nama'];
+    $stmtPasien = mysqli_prepare(
+        $conn,
+        "SELECT p.id AS pasien_id, u.nama
+         FROM users u
+         LEFT JOIN pasien p ON p.user_id = u.id
+         WHERE u.id = ?
+         LIMIT 1"
+    );
+    if ($stmtPasien) {
+        mysqli_stmt_bind_param($stmtPasien, "i", $userId);
+        mysqli_stmt_execute($stmtPasien);
+        $resPasien = mysqli_stmt_get_result($stmtPasien);
+        if ($resPasien && ($rowPasien = mysqli_fetch_assoc($resPasien))) {
+            $pasienId = (int) ($rowPasien['pasien_id'] ?? 0);
+            if (!empty($rowPasien['nama'])) {
+                $namaPasien = (string) $rowPasien['nama'];
             }
         }
-        mysqli_stmt_close($stmtUser);
-    }
-
-    $kolomPasien = ambilKolomTabel($conn, 'pasien');
-    if (in_array('user_id', $kolomPasien, true)) {
-        $pkPasien = in_array('id', $kolomPasien, true) ? 'id' : (in_array('pasien_id', $kolomPasien, true) ? 'pasien_id' : '');
-        $calonNama = array_intersect(['nama_lengkap', 'nama_pasien', 'nama'], $kolomPasien);
-
-        $selectBagian = [];
-        if ($pkPasien !== '') {
-            $selectBagian[] = "`{$pkPasien}` AS pasien_id";
-        }
-        foreach ($calonNama as $cn) {
-            $selectBagian[] = "`{$cn}`";
-        }
-
-        if (!empty($selectBagian)) {
-            $sqlPasien = "SELECT " . implode(', ', $selectBagian) . " FROM pasien WHERE user_id = ? LIMIT 1";
-            $stmtPasien = mysqli_prepare($conn, $sqlPasien);
-            if ($stmtPasien) {
-                mysqli_stmt_bind_param($stmtPasien, "i", $userId);
-                mysqli_stmt_execute($stmtPasien);
-                $resPasien = mysqli_stmt_get_result($stmtPasien);
-                if ($resPasien && ($rowPasien = mysqli_fetch_assoc($resPasien))) {
-                    $pasienId = (int) ($rowPasien['pasien_id'] ?? 0);
-                    foreach ($calonNama as $cn) {
-                        if (!empty($rowPasien[$cn])) {
-                            $namaPasien = (string) $rowPasien[$cn];
-                            break;
-                        }
-                    }
-                }
-                mysqli_stmt_close($stmtPasien);
-            }
-        }
+        mysqli_stmt_close($stmtPasien);
     }
 
     if ($pasienId > 0) {
+        // Total Janji = Kunjungan Berjalan + Kunjungan Selesai (tidak termasuk ditolak, dibatalkan, tidak_hadir)
         $stmtStats = mysqli_prepare(
             $conn,
             "SELECT
-                COUNT(*) AS total_janji,
                 SUM(CASE WHEN status IN ('menunggu', 'disetujui', 'menunggu_pemeriksaan', 'sedang_diperiksa', 'menunggu_obat', 'menunggu_pembayaran') THEN 1 ELSE 0 END) AS total_aktif,
                 SUM(CASE WHEN status = 'selesai' THEN 1 ELSE 0 END) AS total_selesai
              FROM janji_temu
@@ -102,43 +69,14 @@ if ($conn instanceof mysqli && $userId > 0) {
             mysqli_stmt_execute($stmtStats);
             $resStats = mysqli_stmt_get_result($stmtStats);
             if ($resStats && ($rowStats = mysqli_fetch_assoc($resStats))) {
-                $totalJanji   = (int) ($rowStats['total_janji'] ?? 0);
                 $totalAktif   = (int) ($rowStats['total_aktif'] ?? 0);
                 $totalSelesai = (int) ($rowStats['total_selesai'] ?? 0);
+                $totalJanji   = $totalAktif + $totalSelesai;
             }
             mysqli_stmt_close($stmtStats);
         }
 
-        $kolomDokter = ambilKolomTabel($conn, 'dokter');
-        $adaUserIdDokter = in_array('user_id', $kolomDokter, true);
-        $calonDokter = array_intersect(['nama_dokter', 'nama'], $kolomDokter);
-
-        $joinDokter = "LEFT JOIN dokter d ON jt.dokter_id = d.id\n             ";
-        if ($adaUserIdDokter) {
-            $joinDokter .= "LEFT JOIN users u ON d.user_id = u.id\n             ";
-            $exprDokter = !empty($calonDokter)
-                ? "COALESCE(" . implode(', ', array_map(fn($c) => "d.`{$c}`", $calonDokter)) . ", u.nama, 'Dokter')"
-                : "COALESCE(u.nama, 'Dokter')";
-        } else {
-            $exprDokter = !empty($calonDokter)
-                ? "COALESCE(" . implode(', ', array_map(fn($c) => "d.`{$c}`", $calonDokter)) . ", 'Dokter')"
-                : "'Dokter'";
-        }
-
-        if (in_array('spesialisasi', $kolomDokter, true)) {
-            $exprSpesial = "COALESCE(d.spesialisasi, '-')";
-        } elseif (in_array('spesialisasi_id', $kolomDokter, true)) {
-            $cekTabelSpes = mysqli_query($conn, "SHOW TABLES LIKE 'spesialisasi'");
-            if ($cekTabelSpes && mysqli_num_rows($cekTabelSpes) > 0) {
-                $joinDokter .= "LEFT JOIN spesialisasi s ON d.spesialisasi_id = s.id\n             ";
-                $exprSpesial = "COALESCE(s.nama_spesialisasi, '-')";
-            } else {
-                $exprSpesial = "'-'";
-            }
-        } else {
-            $exprSpesial = "'-'";
-        }
-
+        // Jadwal Kunjungan Terdekat: hanya kunjungan aktif mulai hari ini ke depan
         $stmtNext = mysqli_prepare(
             $conn,
             "SELECT
@@ -147,16 +85,19 @@ if ($conn instanceof mysqli && $userId > 0) {
                 jt.jam_kunjungan,
                 jt.status,
                 jt.keluhan,
-                {$exprDokter} AS nama_dokter,
-                {$exprSpesial} AS spesialisasi
+                COALESCE(d.nama_dokter, 'Dokter') AS nama_dokter,
+                COALESCE(s.nama_spesialisasi, 'Umum') AS spesialisasi
              FROM janji_temu jt
-             {$joinDokter}WHERE jt.pasien_id = ?
+             LEFT JOIN dokter d ON jt.dokter_id = d.id
+             LEFT JOIN spesialisasi s ON d.spesialisasi_id = s.id
+             WHERE jt.pasien_id = ?
+               AND jt.tanggal_kunjungan >= ?
                AND jt.status IN ('menunggu', 'disetujui', 'menunggu_pemeriksaan', 'sedang_diperiksa')
-             ORDER BY jt.tanggal_kunjungan ASC, jt.jam_kunjungan ASC
+             ORDER BY jt.tanggal_kunjungan ASC, jt.jam_kunjungan ASC, jt.id ASC
              LIMIT 1"
         );
         if ($stmtNext) {
-            mysqli_stmt_bind_param($stmtNext, "i", $pasienId);
+            mysqli_stmt_bind_param($stmtNext, "is", $pasienId, $hariIni);
             mysqli_stmt_execute($stmtNext);
             $resNext = mysqli_stmt_get_result($stmtNext);
             if ($resNext && ($rowNext = mysqli_fetch_assoc($resNext))) {
@@ -165,7 +106,7 @@ if ($conn instanceof mysqli && $userId > 0) {
             mysqli_stmt_close($stmtNext);
         }
 
-        // Hanya tampilkan janji temu aktif (mengecualikan 'selesai', 'ditolak', 'dibatalkan')
+        // Semua kunjungan berjalan (selaras dengan angka Kunjungan Berjalan, tanpa LIMIT 15)
         $stmtList = mysqli_prepare(
             $conn,
             "SELECT
@@ -173,13 +114,14 @@ if ($conn instanceof mysqli && $userId > 0) {
                 jt.tanggal_kunjungan,
                 jt.jam_kunjungan,
                 jt.status,
-                {$exprDokter} AS nama_dokter,
-                {$exprSpesial} AS spesialisasi
+                COALESCE(d.nama_dokter, 'Dokter') AS nama_dokter,
+                COALESCE(s.nama_spesialisasi, 'Umum') AS spesialisasi
              FROM janji_temu jt
-             {$joinDokter}WHERE jt.pasien_id = ?
+             LEFT JOIN dokter d ON jt.dokter_id = d.id
+             LEFT JOIN spesialisasi s ON d.spesialisasi_id = s.id
+             WHERE jt.pasien_id = ?
                AND jt.status IN ('menunggu', 'disetujui', 'menunggu_pemeriksaan', 'sedang_diperiksa', 'menunggu_obat', 'menunggu_pembayaran')
-             ORDER BY jt.tanggal_kunjungan DESC, jt.jam_kunjungan DESC
-             LIMIT 15"
+             ORDER BY jt.tanggal_kunjungan ASC, jt.jam_kunjungan ASC, jt.id ASC"
         );
         if ($stmtList) {
             mysqli_stmt_bind_param($stmtList, "i", $pasienId);
@@ -205,9 +147,10 @@ $petaBadgeStatus = [
     'selesai'              => ['label' => 'Selesai', 'class' => 'status-selesai'],
     'ditolak'              => ['label' => 'Ditolak', 'class' => 'status-ditolak'],
     'dibatalkan'           => ['label' => 'Dibatalkan', 'class' => 'status-dibatalkan'],
+    'tidak_hadir'          => ['label' => 'Tidak Hadir', 'class' => 'status-ditolak'],
 ];
 
-$batasAwal = 5;
+$batasAwal        = 5;
 $totalDaftarJanji = count($daftarJanji);
 
 require_once __DIR__ . '/../layouts/header.php';
@@ -225,15 +168,9 @@ require_once __DIR__ . '/../layouts/sidebar.php';
         <!-- WELCOME CARD -->
         <section class="welcome-card fade-up">
             <div class="welcome-content">
-                <span class="welcome-label">
-                    PASIEN
-                </span>
-                <h3>
-                    Halo, <?= htmlspecialchars($namaPasien, ENT_QUOTES, 'UTF-8'); ?>!
-                </h3>
-                <p>
-                    Kelola janji temu dokter, cek jadwal praktik, dan pantau status kunjungan Anda di Sehat Medika.
-                </p>
+                <span class="welcome-label">PASIEN</span>
+                <h3>Halo, <?= htmlspecialchars($namaPasien, ENT_QUOTES, 'UTF-8'); ?>!</h3>
+                <p>Kelola janji temu dokter, cek jadwal praktik, dan pantau status kunjungan Anda di Sehat Medika.</p>
             </div>
             <div class="welcome-icon">
                 <i class="bi bi-heart-pulse-fill"></i>
@@ -301,7 +238,7 @@ require_once __DIR__ . '/../layouts/sidebar.php';
 
                     <?php if ($jadwalTerdekat): ?>
                         <?php
-                        $stNext = strtolower(trim((string) ($jadwalTerdekat['status'] ?? '')));
+                        $stNext    = strtolower(trim((string) ($jadwalTerdekat['status'] ?? '')));
                         $badgeNext = $petaBadgeStatus[$stNext] ?? [
                             'label' => ucwords(str_replace('_', ' ', $stNext)),
                             'class' => 'status-disetujui',
@@ -351,16 +288,16 @@ require_once __DIR__ . '/../layouts/sidebar.php';
             </div>
         </div>
 
-        <!-- JANJI TEMU TERBARU -->
+        <!-- JANJI TEMU BERJALAN -->
         <div class="content-card mb-4 fade-up">
             <div class="card-heading">
                 <div>
-                    <h5>Janji Temu Terbaru</h5>
+                    <h5>Kunjungan Berjalan</h5>
                     <span id="subJanjiTerbaru" data-total="<?= $totalDaftarJanji; ?>">
                         <?php if ($totalDaftarJanji > $batasAwal): ?>
-                            Menampilkan <?= $batasAwal; ?> dari <?= $totalDaftarJanji; ?> janji temu aktif
+                            Menampilkan <?= $batasAwal; ?> dari <?= $totalDaftarJanji; ?> kunjungan berjalan
                         <?php else: ?>
-                            Kunjungan aktif Anda
+                            Daftar kunjungan aktif Anda (termasuk proses obat &amp; pembayaran)
                         <?php endif; ?>
                     </span>
                 </div>
@@ -376,8 +313,8 @@ require_once __DIR__ . '/../layouts/sidebar.php';
                         data-limit-awal="<?= $batasAwal; ?>"
                         data-total="<?= $totalDaftarJanji; ?>"
                         data-expanded="0"
-                        data-teks-semua="Menampilkan semua ({total}) janji temu aktif"
-                        data-teks-ringkas="Menampilkan <?= $batasAwal; ?> dari {total} janji temu aktif"
+                        data-teks-semua="Menampilkan semua ({total}) kunjungan berjalan"
+                        data-teks-ringkas="Menampilkan <?= $batasAwal; ?> dari {total} kunjungan berjalan"
                     >
                         Lihat Semua
                         <i class="bi bi-arrow-right ms-1"></i>
@@ -401,8 +338,8 @@ require_once __DIR__ . '/../layouts/sidebar.php';
                             <?php foreach ($daftarJanji as $index => $item): ?>
                                 <?php
                                 $isExtra = $index >= $batasAwal;
-                                $st = strtolower(trim((string) ($item['status'] ?? '')));
-                                $badge = $petaBadgeStatus[$st] ?? [
+                                $st      = strtolower(trim((string) ($item['status'] ?? '')));
+                                $badge   = $petaBadgeStatus[$st] ?? [
                                     'label' => ucwords(str_replace('_', ' ', $st)),
                                     'class' => 'status-menunggu',
                                 ];
@@ -427,7 +364,7 @@ require_once __DIR__ . '/../layouts/sidebar.php';
                             <tr>
                                 <td colspan="5" class="empty-data">
                                     <i class="bi bi-calendar-x fs-3 d-block mb-2"></i>
-                                    Belum ada janji temu aktif.
+                                    Belum ada kunjungan berjalan saat ini.
                                 </td>
                             </tr>
                         <?php endif; ?>
@@ -438,7 +375,7 @@ require_once __DIR__ . '/../layouts/sidebar.php';
 
         <!-- FOOTER -->
         <div class="dashboard-footer">
-            &copy; <?= date('Y'); ?> Sehat Medika. All Rights Reserved.
+            Sehat Medika &copy; <?= date('Y'); ?>
         </div>
 
     </section>
